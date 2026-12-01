@@ -1,0 +1,10 @@
+[Unit]
+Description=Resume the legacy subtitle migration when resources are available
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=2min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

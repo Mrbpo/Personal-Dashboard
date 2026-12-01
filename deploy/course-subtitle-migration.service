@@ -1,0 +1,19 @@
+[Unit]
+Description=Migrate one legacy bilingual recording after foreground subtitles
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/study/backup-s3.env
+EnvironmentFile=/srv/study/course-video-control.env
+ExecStart=/usr/bin/python3 /srv/study-course-video-tool/migrate-subtitle-library.py
+Nice=19
+CPUWeight=1
+CPUQuota=75%
+IOSchedulingClass=idle
+MemoryMax=2G
+MemorySwapMax=0
+OOMScoreAdjust=750
+RuntimeMaxSec=1900
+TimeoutStartSec=1900
+UMask=0077

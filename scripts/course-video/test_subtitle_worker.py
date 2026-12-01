@@ -16,6 +16,34 @@ spec.loader.exec_module(worker)
 
 
 class SubtitleWorkerTests(unittest.TestCase):
+    def test_migration_keeps_legacy_even_if_new_duration_is_slightly_longer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sha = 'a' * 64
+            old = {'videoSha256': sha, 'source': {'clipStartMs': 0, 'clipEndMs': 9999},
+                   'translation': {'promptVersion': 'subtitle-zh-v1'}, 'cues': [{'en': 'One.', 'zh': '一'}]}
+            target = root / (sha+'.json')
+            target.write_text(json.dumps(old))
+            candidate = root / 'input.json'
+            newer = {**old, 'source': {'clipStartMs': 0, 'clipEndMs': 10000, 'asr': {'timingProfile': 'word-pause-v2'}},
+                     'translation': None, 'cues': [{'en': 'One.', 'zh': None, 'startMs': 0}]}
+            candidate.write_text(json.dumps(newer))
+            worker.publish_bundle(candidate, root, sha)
+            self.assertEqual(worker.read_json(target), old)
+            newer['translation'] = {'promptVersion': 'subtitle-zh-v2'}
+            newer['cues'][0]['zh'] = '一'
+            candidate.write_text(json.dumps(newer))
+            with patch.object(worker.os, 'geteuid', return_value=1000, create=True):
+                worker.publish_bundle(candidate, root, sha)
+            self.assertEqual(worker.read_json(target), newer)
+            self.assertEqual(worker.read_json(next((root/'history').iterdir())), old)
+
+    def test_punctuation_and_final_repetition_require_review(self):
+        self.assertEqual(worker.caption_review([{'en':'∑','startMs':0}]), [])
+        cues = [{'en': en, 'startMs': i * 1000} for i, en in enumerate(['.', 'Hello', 'hello', 'Hello'])]
+        self.assertEqual([(r['index'], r['reason']) for r in worker.caption_review(cues)],
+                         [(0,'punctuation_only'), (1,'repeated_caption')])
+
     def test_new_english_keeps_prior_full_bilingual_subtitles_available(self):
         with tempfile.TemporaryDirectory() as directory:
             published = Path(directory)

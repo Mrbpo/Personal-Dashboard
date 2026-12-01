@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import uuid
+import unicodedata
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -517,6 +518,14 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
     progress(stage='audio', modelRevision=model['revision'])
     # Same verified model artifact used by the existing ASR sample; never download a model here.
     work = asr_work_directory(state, job['videoSha256'], model['revision'], profile)
+    selection = job.get('nativeChannel')
+    if selection is not None:
+        channel = selection['index']
+        gain = selection['gain']
+        if (type(channel) is not int or not 0 <= channel < 8 or not isinstance(gain, (int,float))
+                or not 1 <= gain <= 100 or not SHA.fullmatch(str(selection.get('proofSha256','')))):
+            raise ValueError('INVALID_NATIVE_AUDIO_SELECTION')
+        work = work / ('native-' + selection['proofSha256'])
     work.mkdir(parents=True, exist_ok=True, mode=0o700)
     spec = importlib.util.spec_from_file_location('recording_r2', tool / 'r2-archive.py')
     sys.path.insert(0, str(tool))
@@ -539,8 +548,9 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
         url = subprocess.check_output(store.base + ['s3', 'presign', 's3://' + store.bucket + '/' + remote['key'],
                                                     '--expires-in', '3600'], stderr=subprocess.DEVNULL, text=True).strip()
         part = work / 'audio.part.wav'
+        channel_args = [] if selection is None else ['-map','0:a:0','-af',f'pan=mono|c0=c{channel},volume={gain}']
         result = command(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', url, '-t', str(seconds),
-                          '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(part)], deadline, 600)
+                          '-vn', *channel_args, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(part)], deadline, 600)
         del url
         if result.returncode:
             raise ValueError('AUDIO_EXTRACTION_FAILED')
@@ -552,6 +562,8 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
         if abs(duration_ms - seconds * 1000) > 1000:
             raise ValueError('AUDIO_DURATION_MISMATCH')
         proof = {'videoSha256': job['videoSha256'], 'sha256': digest(audio), 'durationMs': duration_ms}
+        if selection is not None:
+            proof['nativeChannel'] = selection
         atomic(work / 'audio.json', proof)
     duration_ms = proof['durationMs']
     env = {**clean_env(), 'HF_HUB_OFFLINE': '1', 'OMP_NUM_THREADS': '2'}
@@ -673,7 +685,7 @@ def translate_source(job, work, profile, entry, seconds, published, deadline, pr
         # Even if translation hits the normal budget, expose the complete English result.
         candidate = output / (job['videoSha256'] + '.json')
         if candidate.is_file():
-            publish_bundle(candidate, published, job['videoSha256'])
+            publish_bundle(candidate, published, job['videoSha256'], job.get('replacePublishedHash'))
             # Once the full English text/provenance is durable, raw derived WAVs
             # are rebuildable and would otherwise exhaust the small server disk.
             remove_derived_audio(work)
@@ -683,17 +695,46 @@ def translate_source(job, work, profile, entry, seconds, published, deadline, pr
             translation_exit(result, read_json(ledger_path, {}), digest(english), previous_calls, profile)
 
 
-def publish_bundle(candidate, published, video_sha):
+def publish_bundle(candidate, published, video_sha, replace_hash=None):
+    if not SHA.fullmatch(video_sha):
+        raise ValueError('GENERATED_BUNDLE_MISMATCH')
+    if os.name != 'posix':
+        return publish_locked(candidate, published, video_sha, replace_hash)
+    import fcntl
+    locks = published / '.publish-locks'
+    locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (locks / video_sha).open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return publish_locked(candidate, published, video_sha, replace_hash)
+
+
+def publish_locked(candidate, published, video_sha, replace_hash):
     bundle = read_json(candidate)
     if bundle.get('videoSha256') != video_sha or not bundle.get('cues'):
         raise ValueError('GENERATED_BUNDLE_MISMATCH')
+    incoming_profile = (bundle.get('source', {}).get('asr') or {}).get('timingProfile')
+    if incoming_profile == WORD_TIMING_PROFILE:
+        problems = caption_review(bundle['cues'])
+        if problems:
+            atomic(candidate.with_suffix('.quality-review.json'),
+                   {'videoSha256': video_sha, 'candidateSha256': digest(candidate), 'issues': problems})
+            raise ValueError('SUBTITLE_CONTENT_REVIEW_REQUIRED')
     published.mkdir(parents=True, exist_ok=True, mode=0o750)
     published.chmod(0o750)
     target = published / (video_sha + '.json')
+    if replace_hash and (not target.is_file() or (digest(target) != replace_hash and digest(target) != digest(candidate))):
+        raise ValueError('PUBLISHED_SOURCE_REVIEW')
     if target.is_file() and target.read_bytes() != candidate.read_bytes():
         current = read_json(target)
         current_source = current.get('source', {})
         incoming_source = bundle.get('source', {})
+        if (current.get('translation') or {}).get('promptVersion') == 'subtitle-zh-v1' and incoming_profile == WORD_TIMING_PROFILE:
+            if not all(isinstance(c.get('zh'), str) and c['zh'].strip() for c in bundle['cues']):
+                return
+            if ((bundle.get('translation') or {}).get('promptVersion') != 'subtitle-zh-v2'
+                    or incoming_source.get('clipStartMs') != 0
+                    or incoming_source.get('clipEndMs', 0) < current_source.get('clipEndMs', 0) - 1000):
+                raise ValueError('SUBTITLE_REPLACEMENT_INCOMPLETE')
         # A replacement translation grows in its private checkpoint. Keep serving
         # the previous full bilingual track until its replacement is also bilingual.
         if (current.get('videoSha256') == video_sha and current_source.get('clipStartMs') == 0
@@ -703,13 +744,35 @@ def publish_bundle(candidate, published, video_sha):
             return
         history = published / 'history'
         history.mkdir(exist_ok=True, mode=0o700)
-        old = history / (video_sha + '-' + digest(target) + '.json')
+        original_hash = digest(target)
+        old = history / (video_sha + '-' + original_hash + '.json')
+        if old.exists() and digest(old) != original_hash:
+            raise ValueError('SUBTITLE_HISTORY_MISMATCH')
         if not old.exists():
-            shutil.copyfile(target, old)
-            old.chmod(0o600)
+            # Publish the immutable history entry only after every byte is durable.
+            with tempfile.NamedTemporaryFile(dir=history, delete=False) as copy, target.open('rb') as original:
+                shutil.copyfileobj(original, copy)
+                copy.flush()
+                os.fsync(copy.fileno())
+            Path(copy.name).replace(old)
     atomic(target, bundle, 1000)
     if os.geteuid() == 0:
         os.chown(published, 0, 1000)
+
+
+def caption_review(cues):
+    issues = []
+    previous = None
+    run = 0
+    for i, cue in enumerate(cues):
+        text = ' '.join(cue['en'].casefold().split())
+        if all(ch.isspace() or unicodedata.category(ch).startswith('P') for ch in text):
+            issues.append({'reason': 'punctuation_only', 'index': i, 'startMs': cue['startMs']})
+        run = run + 1 if text == previous else 1
+        if run == 3:
+            issues.append({'reason': 'repeated_caption', 'index': i-2, 'startMs': cues[i-2]['startMs']})
+        previous = text
+    return issues
 
 
 def translation_input_directory(work):
