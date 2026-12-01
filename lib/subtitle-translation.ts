@@ -8,6 +8,14 @@ export function isolatedSubtitleRequest(index:number,en:string,courseTitle=''){
   text:{format:{type:'json_schema',name:'subtitle_translation',strict:true,schema:subtitleTranslationSchema([index])}}};
 }
 
+/** Use a second OpenAI endpoint with the same source, structured contract and token limit. */
+export function subtitleFallbackRequest(primary:ReturnType<typeof isolatedSubtitleRequest>){
+ const {type,...json_schema}=primary.text.format;
+ return {model:primary.model,store:false,reasoning_effort:primary.reasoning.effort,
+  messages:[{role:'developer',content:primary.instructions},{role:'user',content:primary.input}],
+  max_completion_tokens:primary.max_output_tokens,response_format:{type,json_schema}};
+}
+
 /** Required cue keys prevent a model from dropping or duplicating array entries. */
 export function subtitleTranslationSchema(indices:number[]){
  if(!indices.length||indices.some(index=>!Number.isSafeInteger(index)||index<0)||new Set(indices).size!==indices.length)throw new Error('Invalid subtitle selection');

@@ -343,7 +343,9 @@ def translation_exit(result, ledger, source_hash, previous_calls, profile='legac
         if b'SUBTITLE_TRANSLATION_CUES_NEED_REVIEW' in result.stderr:
             raise ValueError('SUBTITLE_TRANSLATION_CUES_NEED_REVIEW')
         if (b'SUBTITLE_TRANSPORT_WAIT' in result.stderr and ledger.get('sourceHash') == source_hash
-                and len(ledger.get('calls', [])) > previous_calls and ledger['calls'][-1].get('state') == 'pending'
+                and len(ledger.get('calls', [])) > previous_calls
+                and (ledger['calls'][-1].get('state') == 'pending' or
+                     (ledger['calls'][-1].get('state') == 'settled' and ledger['calls'][-1].get('invalidTranslation') is True))
                 and type(ledger['calls'][-1].get('cueIndex')) is int):
             raise TransportDeferred()
     if b'SUBTITLE_RUNTIME_BUDGET_DEFERRED' in result.stderr:
@@ -363,7 +365,7 @@ def translation_exit(result, ledger, source_hash, previous_calls, profile='legac
             if not math.isfinite(call['charged']) or call['charged'] < 0:
                 return False
             if call.get('state') == 'settled':
-                return call.get('applied') is True
+                return call.get('applied') is True or (profile == WORD_TIMING_PROFILE and call.get('invalidTranslation') is True and type(call.get('cueIndex')) is int)
             if call.get('state') == 'rejected' and call['charged'] == 0:
                 try:
                     return datetime.fromisoformat(call['retryAt'].replace('Z', '+00:00')).tzinfo is not None

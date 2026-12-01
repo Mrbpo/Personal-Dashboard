@@ -14,6 +14,18 @@ test('bilingual rendering keeps exact original-video timing and escapes subtitle
  assert.match(vtt,/DNA 不会改变 &lt;script&gt; &amp; 2。/);assert.equal(vtt.includes('<script>'),false);
  assert.equal(subtitleMetadata(value,3055).partial,true);assert.deepEqual(subtitleMetadata(value,3055).modes,['en','zh','bilingual']);
 });
+test('playback labels only the recovered Chinese cue and preserves its timestamp and raw translation',()=>{
+ const source=bundle();
+ source.cues.push({startMs:603000,endMs:605000,en:'Another sentence.',zh:'另一句话。',zhSource:'openai-chat-fallback'});
+ const saved=validateSubtitleBundle(source,hash,3055);
+ for(const mode of ['zh','bilingual'] as const){
+  const track=renderSubtitleVtt(saved,mode);
+  assert.equal(track.split('〔OpenAI 备用翻译〕').length,2);
+  assert.match(track,/00:10:03\.000 --> 00:10:05\.000[\s\S]*另一句话。 〔OpenAI 备用翻译〕/);
+ }
+ assert.doesNotMatch(renderSubtitleVtt(saved,'en'),/备用翻译/);
+ assert.equal(saved.cues[1].zh,'另一句话。');
+});
 test('missing Chinese remains English-only; no partial translation masquerades as complete',()=>{
  const value=bundle();value.cues[0].zh=null;value.translation=null;
  const metadata=subtitleMetadata(value,3055);

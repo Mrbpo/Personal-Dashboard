@@ -7,7 +7,8 @@ import {validateASRProvenance,validateASRAbsoluteCues} from './kernel/recording-
 
 const hash=z.string().regex(/^[a-f0-9]{64}$/);
 const cueSchema=z.object({startMs:z.number().int().nonnegative(),endMs:z.number().int().positive(),
- en:z.string().min(1).max(10000),zh:z.string().min(1).max(10000).nullable()});
+ en:z.string().min(1).max(10000),zh:z.string().min(1).max(10000).nullable(),
+ zhSource:z.literal('openai-chat-fallback').optional()});
 export const subtitleBundleSchema=z.object({schemaVersion:z.literal(1),videoSha256:hash,
  source:z.object({subtitleSha256:hash,method:z.enum(['local-asr','platform-caption']),model:z.string().nullable(),
   clipStartMs:z.number().int().nonnegative(),clipEndMs:z.number().int().positive(),timestampBasis:z.literal('source-absolute'),asr:z.unknown().optional()}),
@@ -23,7 +24,7 @@ export function validateSubtitleBundle(value:unknown,videoSha256:string,duration
  let previous=-1;
  for(const cue of bundle.cues){
   if(cue.startMs<previous||cue.endMs<=cue.startMs||cue.startMs<bundle.source.clipStartMs||cue.endMs>bundle.source.clipEndMs||
-   !cue.en.trim()||(cue.zh!==null&&!cue.zh.trim()))throw new Error('字幕时间轴无效');
+   !cue.en.trim()||(cue.zh!==null&&!cue.zh.trim())||(cue.zhSource&&cue.zh===null))throw new Error('字幕时间轴无效');
   previous=cue.startMs;
  }
  if(bundle.cues.some(c=>c.zh!==null)&&!bundle.translation)throw new Error('中文字幕缺少翻译来源');
@@ -53,7 +54,7 @@ export function renderSubtitleVtt(bundle:SubtitleBundle,mode:SubtitleMode){
   if(mode==='zh'&&cue.zh===null)continue;
   const lines:string[]=[];
   if(mode!=='zh')lines.push(escapeVtt(cue.en));
-  if(mode!=='en'&&cue.zh!==null)lines.push(escapeVtt(cue.zh));
+  if(mode!=='en'&&cue.zh!==null)lines.push(escapeVtt(cue.zh)+(cue.zhSource?' 〔OpenAI 备用翻译〕':''));
   blocks.push(`${blocks.length+1}\n${timestamp(cue.startMs)} --> ${timestamp(cue.endMs)}\n${lines.join('\n')}`);
  }
  return 'WEBVTT\n\n'+blocks.join('\n\n')+'\n';

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {bindHistoricalTail,isolatedCueOrder,prepareSubtitleReplacement,subtitleDigest,subtitleReplacementBatch} from '../../lib/subtitle-ledger-recovery.ts';
 const video='a'.repeat(64),sourceHash='b'.repeat(64);
-test('continue independent cues before one bounded replacement, preserving the original reservation',()=>{
+test('prioritize one bounded fallback and then continue independent cues',()=>{
   const cues=[{zh:'已译'},...Array.from({length:5},()=>({zh:null}))];
   const held=new Map([[1,1],[3,2]]);
-  assert.deepEqual(isolatedCueOrder(cues,new Set([4]),held),{order:[2,5,1],review:[3]});
+  assert.deepEqual(isolatedCueOrder(cues,new Set([4]),held),{order:[1,2,5],review:[3]});
   const calls=[{state:'settled',applied:true},{state:'pending',reservation:.01,responseFile:'/output/'+video+'.response-2.json'}];
   const original=JSON.stringify(calls);
   assert.equal(bindHistoricalTail(calls,cues,video).index,1);
