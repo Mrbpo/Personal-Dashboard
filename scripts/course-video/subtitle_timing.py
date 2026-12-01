@@ -282,3 +282,57 @@ def cues_from_segments(segments, clip_duration, *, speech_islands=None, decode_i
                      'speechEnd': speech_end, 'text': ''.join(word['word'] for word in phrase).strip(),
                      'wordStart': first, 'wordEnd': last})
     return cues, words
+
+
+def recover_chunk_cues(segments, clip_duration, **decoders):
+    """Keep the strict result when possible. Localize alignment failures to ASR segments."""
+    segments = list(segments)
+    try:
+        cues, words = cues_from_segments(segments, clip_duration, **decoders)
+        return cues, words, []
+    except ValueError as error:
+        if not str(error).startswith('WORD_TIMING_REVIEW_REQUIRED:') or not 0 < clip_duration < math.inf:
+            raise
+
+    cues, words, reviews = [], [], []
+    unplaced = False
+    for index, segment in enumerate(segments):
+        text = segment.text.strip()
+        if not text:
+            continue
+        try:
+            local, observed = cues_from_segments([segment], clip_duration, **decoders)
+            if not local or (cues and local[0]['start'] < cues[-1]['speechEnd']):
+                raise ValueError('WORD_TIMING_REVIEW_REQUIRED: ambiguous segment boundary')
+        except ValueError as error:
+            if not str(error).startswith('WORD_TIMING_REVIEW_REQUIRED:'):
+                raise
+            start, end = segment.start, segment.end
+            review = {'segmentIndex': index, 'reason': str(error).split(': ', 1)[-1],
+                      'text': text, 'timingBasis': 'unplaced'}
+            reviews.append(review)
+            # Retain only the model's observed segment window. Never interpolate word times.
+            if not (0 <= start < end <= clip_duration and round(start*1000) < round(end*1000)
+                    and (not cues or start >= cues[-1]['speechEnd'])):
+                unplaced = True
+                continue
+            review.update(start=start, end=end, timingBasis='asr-segment')
+            local = [{'start': start, 'end': end, 'speechStart': start, 'speechEnd': end,
+                      'text': text, 'timingBasis': 'asr-segment', 'wordStart': 0, 'wordEnd': 0}]
+            observed = []
+        if cues:
+            cues[-1]['end'] = min(cues[-1]['end'], local[0]['start'])
+        if unplaced:
+            local[0]['gapBefore'] = True
+            unplaced = False
+        for cue in local:
+            cue['wordStart'] += len(words)
+            cue['wordEnd'] += len(words)
+        for word in observed:
+            if word['segmentIndex'] is not None:
+                word['segmentIndex'] = index
+        cues.extend(local)
+        words.extend(observed)
+    if unplaced and cues:
+        cues[-1]['gapAfter'] = True
+    return cues, words, reviews

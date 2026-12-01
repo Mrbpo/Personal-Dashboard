@@ -5,7 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
-from subtitle_timing import TIMING_PROFILE, TIMING_CONFIG, cues_from_segments
+from subtitle_timing import TIMING_PROFILE, TIMING_CONFIG, recover_chunk_cues
 
 
 def timestamp(seconds):
@@ -83,13 +83,15 @@ def main():
                                         word_timestamps=True, condition_on_previous_text=False,
                                         vad_filter=False)
             return (word for segment in retry for word in segment.words or ())
-        cues, words = cues_from_segments(segments, clip_duration, speech_islands=speech_islands,
+        cues, words, reviews = recover_chunk_cues(segments, clip_duration, speech_islands=speech_islands,
                                         decode_island=decode_island, decode_context=decode_island)
         word_evidence = {'schemaVersion': 1, 'timingProfile': TIMING_PROFILE,
                          'sourceVideoSha256': args.source_video_sha256,
                          'sourceAudioSha256': file_sha256(args.video),
                          'clipStartMs': args.clip_start_ms, 'clipEndMs': args.clip_end_ms,
                          'timestampBasis': 'clip-relative', 'words': words, 'cues': cues}
+        if reviews:
+            word_evidence['alignmentReviews'] = reviews
     else:
         cues = ({'start': max(0, segment.start), 'end': min(clip_duration, segment.end),
                  'text': segment.text.strip()} for segment in segments)
@@ -101,9 +103,11 @@ def main():
         for cue in cues:
             start, end = cue['start'], cue['end']
             if end > start and cue['text'].strip():
-                stream.write(f"{timestamp(start)} --> {timestamp(end)}\n{cue['text'].strip()}\n\n")
+                label = '[Previous passage unavailable] ' if cue.get('gapBefore') else ''
+                suffix = ' [Following passage unavailable]' if cue.get('gapAfter') else ''
+                stream.write(f"{timestamp(start)} --> {timestamp(end)}\n{label}{cue['text'].strip()}{suffix}\n\n")
                 count += 1
-    if not count:
+    if not count and not (word_evidence and word_evidence.get('alignmentReviews')):
         raise RuntimeError("No speech detected; original video remains preserved")
     part.replace(args.output)
     provenance = {"schemaVersion": 1, "method": "local-asr", "model": model_receipt['repository'],

@@ -178,7 +178,9 @@ def merge_chunks(chunks, destination, duration_ms):
     lines = ['WEBVTT', '']
     count = 0
     previous = -1
+    awaiting_gap_notice = False
     for path, offset, end in chunks:
+        count_before = count
         content = path.read_text(encoding='utf-8-sig').replace('\r\n', '\n')
         for block in content.split('\n\n'):
             rows = block.splitlines()
@@ -190,10 +192,18 @@ def merge_chunks(chunks, destination, duration_ms):
             if start < offset or finish > end or finish <= start or start < previous or finish > duration_ms:
                 raise ValueError('INVALID_CHUNK_TIMING')
             previous = start
-            lines.extend([f'{vtt_time(start)} --> {vtt_time(finish)}', *rows[timing + 1:], ''])
+            text = rows[timing + 1:]
+            if awaiting_gap_notice and text:
+                text[0] = '[Previous passage unavailable] ' + text[0]
+                awaiting_gap_notice = False
+            lines.extend([f'{vtt_time(start)} --> {vtt_time(finish)}', *text, ''])
             count += 1
+        if count == count_before and read_json(path.with_suffix('.vtt.words.json'), {}).get('alignmentReviews'):
+            awaiting_gap_notice = True
     if not count:
         raise ValueError('NO_SPEECH_DETECTED')
+    if awaiting_gap_notice:
+        lines[-2] += ' [Following passage unavailable]'
     destination.write_text('\n'.join(lines) + '\n', encoding='utf-8')
     return count
 
@@ -278,6 +288,11 @@ def merge_word_evidence(chunks, destination, duration_ms, video_sha, audio_sha):
                 evidence.get('timestampBasis') != 'clip-relative'):
             raise ValueError('WORD_EVIDENCE_MISMATCH')
         word_offset = len(merged['words'])
+        for review in evidence.get('alignmentReviews', []):
+            item = {**review, 'chunkStartMs': offset}
+            if review['timingBasis'] == 'asr-segment':
+                item.update(start=review['start'] + offset / 1000, end=review['end'] + offset / 1000)
+            merged.setdefault('alignmentReviews', []).append(item)
         for word in evidence['words']:
             merged['words'].append({**word, 'start': word['start'] + offset / 1000,
                                     'end': word['end'] + offset / 1000, 'chunkStartMs': offset})
@@ -590,6 +605,10 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
         count = merge_chunks(chunks, english, duration_ms)
     except ValueError as error:
         # Older website builds display unrecognised queue states as due work.
+        if str(error) == 'NO_SPEECH_DETECTED' and profile == WORD_TIMING_PROFILE and any(
+                read_json(path.with_suffix('.vtt.words.json'), {}).get('alignmentReviews')
+                for path, _, _ in chunks):
+            raise ValueError('SUBTITLE_NO_RELIABLE_INTERVAL') from error
         if str(error) != 'NO_SPEECH_DETECTED' or os.environ.get('COURSE_VIDEO_VERIFIED_QUIET_OUTCOME') != '1':
             raise
         try:
