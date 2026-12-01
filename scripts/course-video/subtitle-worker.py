@@ -278,6 +278,11 @@ def merge_word_evidence(chunks, destination, duration_ms, video_sha, audio_sha):
                 evidence.get('timestampBasis') != 'clip-relative'):
             raise ValueError('WORD_EVIDENCE_MISMATCH')
         word_offset = len(merged['words'])
+        for review in evidence.get('alignmentReviews', []):
+            item = {**review, 'chunkStartMs': offset}
+            if review['timingBasis'] == 'asr-segment':
+                item.update(start=review['start'] + offset / 1000, end=review['end'] + offset / 1000)
+            merged.setdefault('alignmentReviews', []).append(item)
         for word in evidence['words']:
             merged['words'].append({**word, 'start': word['start'] + offset / 1000,
                                     'end': word['end'] + offset / 1000, 'chunkStartMs': offset})
@@ -590,6 +595,10 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
         count = merge_chunks(chunks, english, duration_ms)
     except ValueError as error:
         # Older website builds display unrecognised queue states as due work.
+        if str(error) == 'NO_SPEECH_DETECTED' and profile == WORD_TIMING_PROFILE and any(
+                read_json(path.with_suffix('.vtt.words.json'), {}).get('alignmentReviews')
+                for path, _, _ in chunks):
+            raise ValueError('SUBTITLE_NO_RELIABLE_INTERVAL') from error
         if str(error) != 'NO_SPEECH_DETECTED' or os.environ.get('COURSE_VIDEO_VERIFIED_QUIET_OUTCOME') != '1':
             raise
         try:

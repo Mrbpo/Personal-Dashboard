@@ -2,7 +2,26 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from subtitle_timing import cues_from_segments, MAX_CUE_SECONDS
+from subtitle_timing import cues_from_segments, recover_chunk_cues, MAX_CUE_SECONDS
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_one_uncertain_segment_preserves_its_neighbors_and_source_text(self):
+        first = segment([(0, 1, ' First.')])
+        last = segment([(4, 5, ' Last.')])
+        middle = SimpleNamespace(start=2, end=3, text='Lecture term.', words=[])
+        cues, words, reviews = recover_chunk_cues([first, middle, last], 6)
+        self.assertEqual([cue['text'] for cue in cues], ['First.', 'Lecture term.', 'Last.'])
+        self.assertEqual((cues[1]['start'], cues[1]['end'], cues[1]['timingBasis']), (2, 3, 'asr-segment'))
+        self.assertEqual(cues[1]['wordStart'], cues[1]['wordEnd'])
+        self.assertEqual([word['segmentIndex'] for word in words], [0, 2])
+        self.assertEqual(len(reviews), 1)
+        middle.end = middle.start
+        cues, _, reviews = recover_chunk_cues([first, middle, last], 6)
+        self.assertTrue(cues[-1]['gapBefore'])
+        self.assertEqual(reviews[0]['timingBasis'], 'unplaced')
+        strict = cues_from_segments([first,last], 6)
+        self.assertEqual(recover_chunk_cues([first,last],6), (*strict, []))
 
 
 def segment(words, text=None):
