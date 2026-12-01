@@ -126,7 +126,7 @@ export async function reserveBudget(amount:number,kind:string,dailyLimit?:number
   }
   return id;
 }
-export async function paidOpenAI(endpoint:'responses'|'embeddings'|'chat/completions',body:any,signal?:AbortSignal|null,policy?:{kind:string;dailyLimit:number}) {
+export async function paidOpenAI(endpoint:'responses'|'embeddings'|'chat/completions',body:any,signal?:AbortSignal|null,policy?:{kind:string;dailyLimit:number|null}) {
   if(body.model!=='gpt-6.1-sol'&&process.env.AI_BUDGET_TEST_BYPASS==='true' && process.env.NODE_ENV!=='production') return fetch(`https://api.openai.com/v1/${endpoint}`,{method:'POST',headers:{Authorization:`Bearer ${serviceValue('OPENAI_API_KEY')}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const rate=configuredRate(body.model);
   const sol=body.model==='gpt-6.1-sol';
@@ -155,7 +155,7 @@ export async function paidOpenAI(endpoint:'responses'|'embeddings'|'chat/complet
   const longInput=astra&&tokens>272000;
   const toolMax=body.tools?.length ? Math.max(1,body.max_tool_calls || 1) * 0.02 : 0;
   const reserved=solReserved??Math.max(0.000001,(tokens*rate.input*(astra?1.25:1)*(longInput?2:1)+maxOutput*rate.output*(longInput?1.5:1))/1e6+toolMax);
-  const id=await reserveBudget(reserved,policy?.kind||endpoint,policy?.dailyLimit);
+  const id=await reserveBudget(reserved,policy?.kind||endpoint,policy?.dailyLimit??undefined);
   // On an ambiguous timeout keep the reservation: provider may have already billed it.
   const response=await fetch(`https://api.openai.com/v1/${endpoint}`,{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:solWire??JSON.stringify(body),signal:signal || AbortSignal.timeout(120000)});
   const p=await response.clone().json().catch(()=>null);

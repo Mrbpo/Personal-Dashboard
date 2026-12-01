@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateSubtitleBundle,subtitleMetadata,renderSubtitleVtt,SUBTITLE_TRANSLATION_DAILY_LIMIT,type SubtitleBundle} from '../lib/recording-subtitles.ts';
-test('subtitle translation daily request allowance is 20000, not a monetary limit',()=>{
- assert.equal(SUBTITLE_TRANSLATION_DAILY_LIMIT,20000);
+test('subtitle translations have no daily request ceiling',()=>{
+ assert.equal(SUBTITLE_TRANSLATION_DAILY_LIMIT,null);
 });
 const hash='a'.repeat(64);
 function bundle():SubtitleBundle{return {schemaVersion:1,videoSha256:hash,source:{subtitleSha256:'b'.repeat(64),method:'platform-caption',model:null,
