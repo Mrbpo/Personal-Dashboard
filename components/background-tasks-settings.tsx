@@ -4,7 +4,7 @@ import {Button} from '@/components/ui/button';
 import type {TaskSummary} from '@/lib/background-tasks';
 
 type SubtitleRow={id:string|null;title:string;courseId:string;state:string;stage:string|null;reason:string|null;durationMs:number;englishCoveredMs:number;completedChunks:number;totalChunks:number;translatedCues:number;totalCues:number;published:boolean;partial:boolean;complete:boolean;startedAt:string|null;updatedAt:string|null;retryAt:string|null};
-type Status={tasks:TaskSummary[];budget:{used:number;limit:number;subtitleCalls:number;subtitleDailyLimit:number};parallel:null|{configured:number;admitted:number|null;active:number};hostUpdatedAt:string|null;hostStale:boolean;automaticSync:boolean;worker:{online:boolean;paused:boolean;heartbeat:number|null};subtitles:null|{total:number;states:Record<string,number>;complete:number;englishComplete:number;published:number;unreadable:number;items:SubtitleRow[]}};
+type Status={tasks:TaskSummary[];budget:{used:number;limit:number;subtitleCalls:number;subtitleDailyLimit:number|null};parallel:null|{configured:number;admitted:number|null;active:number};hostUpdatedAt:string|null;hostStale:boolean;automaticSync:boolean;worker:{online:boolean;paused:boolean;heartbeat:number|null};subtitles:null|{total:number;states:Record<string,number>;complete:number;englishComplete:number;published:number;unreadable:number;items:SubtitleRow[]}};
 const stateNames:Record<string,string>={idle:'尚未执行',running:'处理中',queued:'等待执行',pending:'等待执行',deferred:'等待恢复',no_speech:'无可转写字幕',interrupted:'执行中断，待接管',failed:'失败',complete:'已完成',completed:'已完成',needs_auth:'需要授权',unavailable:'状态不可用'};
 const stages:Record<string,string>={audio:'提取音频',transcription:'英文转写',publish_english:'发布英文字幕',translation:'中文翻译'};
 const minutes=(ms:number)=>`${Math.floor(ms/60000)}分${Math.floor(ms%60000/1000)}秒`;
@@ -35,7 +35,7 @@ export function BackgroundTasksSettings({timezone='America/Toronto'}:{timezone?:
   {!data?<p className="mt-4 text-sm">正在读取后台进度…</p>:<>
    <p className="mt-3 text-xs text-muted-foreground">网站后台：{data.worker.paused?'已暂停':data.worker.online?'运行中':'未连接'} · 自动同步：{data.automaticSync?'开启':'关闭'} · 录像进度更新：{time(data.hostUpdatedAt)}</p>
    {data.parallel&&<p className="mt-2 text-sm">字幕最多 {data.parallel.configured} 路并行 · 当前 {data.parallel.active} 路{data.parallel.admitted===1&&data.parallel.configured===2?' · 本轮按内存余量使用一路':''}</p>}
-   <p className="mt-2 text-xs text-muted-foreground">本月运行预算占用（含预留）：${data.budget.used.toFixed(2)} / ${data.budget.limit.toFixed(2)} · 字幕翻译批次：{data.budget.subtitleCalls}/{data.budget.subtitleDailyLimit}（每日 UTC 重置）</p>
+   <p className="mt-2 text-xs text-muted-foreground">本月运行预算占用（含预留）：${data.budget.used.toFixed(2)} / ${data.budget.limit.toFixed(2)} · 今日字幕翻译请求（UTC）：{data.budget.subtitleCalls}{data.budget.subtitleDailyLimit==null ? "（不限次数）" : "/"+data.budget.subtitleDailyLimit}</p>
    {data.hostStale&&<p className="mt-2 text-sm text-amber-700">录像进度尚未更新；以下显示最近保存的状态。</p>}
    {subtitles&&<>
     <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-7">

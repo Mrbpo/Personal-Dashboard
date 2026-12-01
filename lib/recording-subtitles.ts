@@ -1,7 +1,8 @@
 import {readFile,realpath} from 'node:fs/promises';
 import {resolve,relative,isAbsolute} from 'node:path';
 import {z} from 'zod';
-export const SUBTITLE_TRANSLATION_DAILY_LIMIT=20000;
+// null keeps daily usage visible in settings without enforcing a request ceiling.
+export const SUBTITLE_TRANSLATION_DAILY_LIMIT=null;
 import type {RecordingObject} from './recording-catalog.ts';
 import {validateASRProvenance,validateASRAbsoluteCues} from './kernel/recording-asr-provenance.ts';
 
