@@ -277,9 +277,12 @@ def cues_from_segments(segments, clip_duration, *, speech_islands=None, decode_i
         phrase = words[first:last]
         speech_start, speech_end = phrase[0]['start'], max(word['end'] for word in phrase)
         next_start = words[last]['start'] if last < len(words) else clip_duration
-        display_end = min(next_start, max(speech_end, speech_start + MIN_DISPLAY_SECONDS))
+        text = ''.join(word['word'] for word in phrase).strip()
+        reading_time = min(MAX_CUE_SECONDS, max(MIN_DISPLAY_SECONDS, len(text) / 30))
+        display_end = min(next_start, max(speech_end, speech_start + reading_time),
+                          max(speech_end + 1.0, speech_start + MIN_DISPLAY_SECONDS))
         cues.append({'start': speech_start, 'end': display_end, 'speechStart': speech_start,
-                     'speechEnd': speech_end, 'text': ''.join(word['word'] for word in phrase).strip(),
+                     'speechEnd': speech_end, 'text': text,
                      'wordStart': first, 'wordEnd': last})
     return cues, words
 

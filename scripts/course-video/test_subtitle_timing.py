@@ -31,6 +31,13 @@ def segment(words, text=None):
 
 
 class SubtitleTimingTests(unittest.TestCase):
+    def test_readability_can_extend_display_within_the_gap(self):
+        cues, _ = cues_from_segments([segment([(0, 1, ' A technical description of valence electrons.'),
+                                               (2, 2.5, ' Next.')])], 4)
+        self.assertEqual(cues[0]['speechEnd'], 1)
+        self.assertGreater(cues[0]['end'], 1)
+        self.assertLessEqual(cues[0]['end'], cues[1]['start'])
+
     def test_slow_speech_pause_does_not_bind_next_phrase_to_previous_words(self):
         cues, words = cues_from_segments([segment([
             (1, 1.4, ' This'), (1.4, 2.1, ' telescopes.'),

@@ -38,14 +38,16 @@ def main():
     snapshot.mkdir(parents=True, exist_ok=True, mode=0o700)
     tools = ('archive.py', 'interactive-entrypoint.sh', 'server-run.sh', 'server-catalog.py',
              'control-runner.py', 'subtitle-worker.py', 'export-player-catalog.py',
-'refresh-playback-credentials.py', 'background-tasks.py',
+             'refresh-playback-credentials.py', 'background-tasks.py', 'migrate-subtitle-library.py',
+             'audit-subtitle-audio.py',
              'recording-handouts.py', 'slide_handout.py', 'r2-archive.py')
     asr_tools = ('transcribe.py', 'subtitle_timing.py')
     units = ('course-video-control.service', 'course-video-control.path', 'course-video-daily.service',
              'course-video-daily.timer', 'course-subtitle-worker.service', 'course-subtitle-worker.path',
              'course-recording-credentials.service', 'course-recording-credentials.timer')
     units += ('course-subtitle-request.path', 'course-subtitle-request.service')
-units += ('course-subtitle-budget-resume.timer', 'course-recording-handouts.service',
+    units += ('course-subtitle-migration.service', 'course-subtitle-migration.timer',
+              'course-subtitle-budget-resume.timer', 'course-recording-handouts.service',
               'course-recording-handouts.timer')
     units += ('study-background-status.service', 'study-background-status.timer',
               'study-background-request.path', 'study-background-request.service')
@@ -91,11 +93,15 @@ units += ('course-subtitle-budget-resume.timer', 'course-recording-handouts.serv
     write(host / 'recordings-readonly.env',
           'RECORDINGS_S3_ENDPOINT=' + config['S3_ENDPOINT'] + '\nRECORDINGS_S3_BUCKET=' + config['S3_BUCKET'] +
           '\nRECORDINGS_S3_CREDENTIALS_FILE=/app/course-recordings/credentials.json\n')
-    write(host / 'course-video-control.env', '\n'.join((
+    # Preserve the existing operator selection when refreshing the application image.
+    control_env = host / 'course-video-control.env'
+    timing_flags = [line for line in (control_env.read_text().splitlines() if control_env.exists() else [])
+                    if re.fullmatch(r'COURSE_VIDEO_(?:SUBTITLE_TIMING_PROFILE=(?:legacy|word-pause-v2)|VERIFIED_QUIET_OUTCOME=[01])', line)]
+    write(control_env, '\n'.join((
         'COURSE_VIDEO_CONTROL_DIR=/srv/study-course-video-control', 'COURSE_VIDEO_WEB_GID=1000',
         'COURSE_VIDEO_NETWORK=study_default', 'COURSE_VIDEO_PLAYER_CATALOG=/srv/study/recording-player/manifest.json',
         'COURSE_VIDEO_PLAYER_GID=1000', 'COURSE_VIDEO_SUBTITLE_DIR=/srv/study/data/recording-subtitles',
-        'COURSE_VIDEO_APP_IMAGE=study-cabinet:' + args.sha, '')))
+        'COURSE_VIDEO_APP_IMAGE=study-cabinet:' + args.sha, *timing_flags, '')))
     base = yaml.safe_load((host / 'compose.yml').read_text())
     for name in ('compose.recordings.yml', 'compose.recording-sync.yml'):
         overlay = yaml.safe_load((code / 'deploy' / name).read_text())
