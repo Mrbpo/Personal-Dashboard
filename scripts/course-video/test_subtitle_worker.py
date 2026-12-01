@@ -16,6 +16,20 @@ spec.loader.exec_module(worker)
 
 
 class SubtitleWorkerTests(unittest.TestCase):
+    def test_bad_cues_only_hold_local_ranges_and_keep_stable_private_indices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sha = 'c'*64
+            candidate = root/'candidate.json'
+            cues = [{'en':text,'zh':None,'startMs':i*1000} for i,text in enumerate(['Before','.', 'Again','Again','Again','After'])]
+            data = {'videoSha256':sha,'source':{'asr':{'timingProfile':'word-pause-v2'},'subtitleSha256':'b'*64},'cues':cues}
+            candidate.write_text(json.dumps(data))
+            with patch.object(worker.os,'geteuid',return_value=1000,create=True):
+                worker.publish_bundle(candidate,root/'published',sha)
+            self.assertEqual(worker.read_json(candidate),data)
+            self.assertEqual(worker.read_json(candidate.with_suffix('.quality-review.json'))['excludedIndices'],[1,2,3,4])
+            self.assertEqual(worker.read_json(root/'published'/(sha+'.json'))['cues'],[cues[0],cues[5]])
+
     def test_migration_keeps_legacy_even_if_new_duration_is_slightly_longer(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One bounded background subtitle job, using the existing archive, ASR and app budget."""
 import argparse
+import itertools
 import hashlib
 import importlib.util
 import json
@@ -320,6 +321,10 @@ class RunBound(Exception):
     pass
 
 
+class TransportDeferred(Exception):
+    pass
+
+
 class ResourceBound(Exception):
     pass
 
@@ -334,6 +339,13 @@ def translation_exit(result, ledger, source_hash, previous_calls, profile='legac
     """Only a normal pre-request bound with new, fully applied progress may resume."""
     if result.returncode == 0:
         return
+    if profile == WORD_TIMING_PROFILE:
+        if b'SUBTITLE_TRANSLATION_CUES_NEED_REVIEW' in result.stderr:
+            raise ValueError('SUBTITLE_TRANSLATION_CUES_NEED_REVIEW')
+        if (b'SUBTITLE_TRANSPORT_WAIT' in result.stderr and ledger.get('sourceHash') == source_hash
+                and len(ledger.get('calls', [])) > previous_calls and ledger['calls'][-1].get('state') == 'pending'
+                and type(ledger['calls'][-1].get('cueIndex')) is int):
+            raise TransportDeferred()
     if b'SUBTITLE_RUNTIME_BUDGET_DEFERRED' in result.stderr:
         retry_at = budget_retry_at(ledger, source_hash)
         if retry_at is not None:
@@ -362,6 +374,9 @@ def translation_exit(result, ledger, source_hash, previous_calls, profile='legac
         def previously_reviewed(index, call):
             if index >= previous_calls or not isinstance(call, dict) or call.get('state') != 'pending':
                 return False
+            if (profile == WORD_TIMING_PROFILE and ('SUBTITLE_HELD_CUE %d' % (index+1)).encode() in result.stderr.splitlines()
+                    and (type(call.get('cueIndex')) is int or (ledger.get('boundTail') or {}).get('ordinal') == index+1)):
+                return True
             review = call.get('replacementReview') or {}
             identity = review.get('originalCallSha256')
             if (review.get('ordinal') != index + 1 or review.get('sourceHash') != source_hash
@@ -714,18 +729,23 @@ def publish_locked(candidate, published, video_sha, replace_hash):
         raise ValueError('GENERATED_BUNDLE_MISMATCH')
     incoming_profile = (bundle.get('source', {}).get('asr') or {}).get('timingProfile')
     if incoming_profile == WORD_TIMING_PROFILE:
-        problems = caption_review(bundle['cues'])
+        excluded, problems = quarantine_cues(bundle['cues'])
         if problems:
             atomic(candidate.with_suffix('.quality-review.json'),
-                   {'videoSha256': video_sha, 'candidateSha256': digest(candidate), 'issues': problems})
-            raise ValueError('SUBTITLE_CONTENT_REVIEW_REQUIRED')
+                   {'videoSha256': video_sha, 'sourceHash': bundle['source']['subtitleSha256'],
+                    'candidateSha256': digest(candidate), 'excludedIndices': sorted(excluded), 'issues': problems}, 1000)
+            bundle['cues'] = [cue for i, cue in enumerate(bundle['cues']) if i not in excluded]
+            if not bundle['cues']:
+                raise ValueError('SUBTITLE_CONTENT_REVIEW_REQUIRED')
     published.mkdir(parents=True, exist_ok=True, mode=0o750)
     published.chmod(0o750)
     target = published / (video_sha + '.json')
-    if replace_hash and (not target.is_file() or (digest(target) != replace_hash and digest(target) != digest(candidate))):
+    current = read_json(target) if target.is_file() else None
+    if current == bundle:
+        return
+    if replace_hash and (current is None or digest(target) != replace_hash):
         raise ValueError('PUBLISHED_SOURCE_REVIEW')
-    if target.is_file() and target.read_bytes() != candidate.read_bytes():
-        current = read_json(target)
+    if current is not None:
         current_source = current.get('source', {})
         incoming_source = bundle.get('source', {})
         if (current.get('translation') or {}).get('promptVersion') == 'subtitle-zh-v1' and incoming_profile == WORD_TIMING_PROFILE:
@@ -760,19 +780,34 @@ def publish_locked(candidate, published, video_sha, replace_hash):
         os.chown(published, 0, 1000)
 
 
-def caption_review(cues):
+def quarantine_cues(cues):
     issues = []
-    previous = None
-    run = 0
+    excluded = set()
+    remaining = []
     for i, cue in enumerate(cues):
         text = ' '.join(cue['en'].casefold().split())
         if all(ch.isspace() or unicodedata.category(ch).startswith('P') for ch in text):
+            excluded.add(i)
             issues.append({'reason': 'punctuation_only', 'index': i, 'startMs': cue['startMs']})
-        run = run + 1 if text == previous else 1
-        if run == 3:
-            issues.append({'reason': 'repeated_caption', 'index': i-2, 'startMs': cues[i-2]['startMs']})
-        previous = text
-    return issues
+        else:
+            remaining.append((i, text))
+    while remaining:
+        removed = set()
+        for _, group in itertools.groupby(remaining, key=lambda item: item[1]):
+            indices = [item[0] for item in group]
+            if len(indices) >= 3:
+                removed.update(indices)
+                issues.append({'reason': 'repeated_caption', 'index': indices[0], 'endIndex': indices[-1],
+                               'startMs': cues[indices[0]]['startMs']})
+        if not removed:
+            break
+        excluded.update(removed)
+        remaining = [item for item in remaining if item[0] not in removed]
+    return excluded, issues
+
+
+def caption_review(cues):
+    return quarantine_cues(cues)[1]
 
 
 def translation_input_directory(work):
@@ -855,6 +890,10 @@ def run_job(root, job, state, published, max_seconds):
     except RunBound:
         update_job(root, job, 'pending', 'SUBTITLE_RUN_BOUND', 1000)
         return 'run-bound'
+    except TransportDeferred:
+        update_job(root, job, 'pending', 'SUBTITLE_TRANSPORT_WAIT', 1000, wake=False,
+                   not_before=(datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat())
+        return 'budget'  # Let other eligible jobs run while this recording cools down.
     except VerifiedQuietAudio as error:
         update_job(root, job, 'no_speech', str(error), 1000)
         return 'no-speech'
