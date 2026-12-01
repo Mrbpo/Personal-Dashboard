@@ -178,7 +178,9 @@ def merge_chunks(chunks, destination, duration_ms):
     lines = ['WEBVTT', '']
     count = 0
     previous = -1
+    awaiting_gap_notice = False
     for path, offset, end in chunks:
+        count_before = count
         content = path.read_text(encoding='utf-8-sig').replace('\r\n', '\n')
         for block in content.split('\n\n'):
             rows = block.splitlines()
@@ -190,10 +192,18 @@ def merge_chunks(chunks, destination, duration_ms):
             if start < offset or finish > end or finish <= start or start < previous or finish > duration_ms:
                 raise ValueError('INVALID_CHUNK_TIMING')
             previous = start
-            lines.extend([f'{vtt_time(start)} --> {vtt_time(finish)}', *rows[timing + 1:], ''])
+            text = rows[timing + 1:]
+            if awaiting_gap_notice and text:
+                text[0] = '[Previous passage unavailable] ' + text[0]
+                awaiting_gap_notice = False
+            lines.extend([f'{vtt_time(start)} --> {vtt_time(finish)}', *text, ''])
             count += 1
+        if count == count_before and read_json(path.with_suffix('.vtt.words.json'), {}).get('alignmentReviews'):
+            awaiting_gap_notice = True
     if not count:
         raise ValueError('NO_SPEECH_DETECTED')
+    if awaiting_gap_notice:
+        lines[-2] += ' [Following passage unavailable]'
     destination.write_text('\n'.join(lines) + '\n', encoding='utf-8')
     return count
 
