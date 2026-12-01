@@ -4,7 +4,7 @@ import importlib.util
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location('worker', Path(__file__).with_name('subtitle-worker.py'))
@@ -187,6 +187,8 @@ def main():
                 pass
             except w.BudgetDeferred as error:
                 row['retryAt'] = error.retry_at
+            except w.TransportDeferred:
+                row['retryAt'] = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
             except Exception as error:
                 code = str(error)
                 row.update(state='review', reason=code if re.fullmatch('[A-Z_]{3,80}', code) else type(error).__name__)

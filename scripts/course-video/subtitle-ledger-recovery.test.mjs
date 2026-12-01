@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {prepareSubtitleReplacement,subtitleDigest,subtitleReplacementBatch} from '../../lib/subtitle-ledger-recovery.ts';
+import {bindHistoricalTail,isolatedCueOrder,prepareSubtitleReplacement,subtitleDigest,subtitleReplacementBatch} from '../../lib/subtitle-ledger-recovery.ts';
 const video='a'.repeat(64),sourceHash='b'.repeat(64);
+test('continue independent cues before one bounded replacement, preserving the original reservation',()=>{
+  const cues=[{zh:'已译'},...Array.from({length:5},()=>({zh:null}))];
+  const held=new Map([[1,1],[3,2]]);
+  assert.deepEqual(isolatedCueOrder(cues,new Set([4]),held),{order:[2,5,1],review:[3]});
+  const calls=[{state:'settled',applied:true},{state:'pending',reservation:.01,responseFile:'/output/'+video+'.response-2.json'}];
+  const original=JSON.stringify(calls);
+  assert.equal(bindHistoricalTail(calls,cues,video).index,1);
+  assert.equal(JSON.stringify(calls),original);
+  assert.throws(()=>bindHistoricalTail(calls,[{zh:null},{zh:'错位'}],video));
+});
 const pending={state:'pending',reservation:0.006,responseFile:'/output/'+video+'.response-1.json'};
 const raw=(version='subtitle-zh-v2')=>JSON.stringify({model:'gpt-5.4-mini',sourceHash,promptVersion:version,calls:[pending]});
 function make(version,receipt=null) {

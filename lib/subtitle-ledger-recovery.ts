@@ -2,11 +2,36 @@ import {createHash} from 'node:crypto';
 
 export const subtitleDigest=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex');
 const sha=/^[a-f0-9]{64}$/;
-export type SubtitleCall = {state:'pending'|'settled'|'rejected';reservation:number;charged?:number;responseFile:string;applied?:boolean;retryAt?:string;replacementReview?:ReplacementReview};
+export type SubtitleCall = {state:'pending'|'settled'|'rejected';reservation:number;charged?:number;responseFile:string;applied?:boolean;retryAt?:string;replacementReview?:ReplacementReview;cueIndex?:number};
 type ReplacementReview = {schemaVersion:1;videoSha256:string;sourceHash:string;ordinal:number;originalCallSha256:string;
   originalLedgerSha256:string;originalReceiptSha256:string|null;reason:'no_saved_response'|'provider_overloaded'|'truncated_output';
   reportedUsage:{input:number;output:number}|null;firstMissing:number;batchSize:number;operator:string;reviewedAt:string};
 type Ledger={sourceHash:string;model:string;promptVersion:string;calls:SubtitleCall[]};
+
+export function bindHistoricalTail(calls:SubtitleCall[], cues:{zh:string|null}[], video:string) {
+  const tail=calls.at(-1);
+  if(!tail || tail.state!=='pending' || tail.cueIndex!==undefined)return;
+  const index=cues.findIndex(c=>c.zh===null);
+  const earlier=calls.slice(0,-1);
+  if(index<0 || cues.slice(index).some(c=>c.zh!==null) || earlier.some(c=>c.cueIndex!==undefined ||
+      !(c.state==='settled'&&c.applied===true || c.state==='rejected'&&c.charged===0&&c.retryAt)) ||
+      earlier.filter(c=>c.applied===true).length!==index || tail.responseFile!=='/output/'+video+'.response-'+calls.length+'.json')
+    throw new Error('Cannot bind the historical reservation to one isolated cue');
+  return {ordinal:calls.length,index,originalCallSha256:subtitleDigest(JSON.stringify(tail))};
+}
+
+/** Serve fresh cues first. Each uncertain cue can have at most one later replacement. */
+export function isolatedCueOrder(cues:{zh:string|null}[], excluded:Set<number>, pending:Map<number,number>){
+  const fresh:number[]=[],replacement:number[]=[],review:number[]=[];
+  for(let i=0;i<cues.length;i++){
+    if(cues[i].zh!==null||excluded.has(i))continue;
+    const attempts=pending.get(i)??0;
+    if(attempts===0)fresh.push(i);
+    else if(attempts===1)replacement.push(i);
+    else review.push(i);
+  }
+  return {order:[...fresh,...replacement],review};
+}
 
 /** Preserve the original state and reservation. A second ambiguous attempt always stops. */
 export function reviewedSubtitleCall(video:string,ledger:Ledger,ordinal:number):ReplacementReview|null {
