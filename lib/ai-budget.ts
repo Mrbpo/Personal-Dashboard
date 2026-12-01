@@ -126,7 +126,7 @@ export async function reserveBudget(amount:number,kind:string,dailyLimit?:number
   }
   return id;
 }
-export async function paidOpenAI(endpoint:'responses'|'embeddings',body:any,signal?:AbortSignal|null,policy?:{kind:string;dailyLimit:number}) {
+export async function paidOpenAI(endpoint:'responses'|'embeddings'|'chat/completions',body:any,signal?:AbortSignal|null,policy?:{kind:string;dailyLimit:number}) {
   if(body.model!=='gpt-6.1-sol'&&process.env.AI_BUDGET_TEST_BYPASS==='true' && process.env.NODE_ENV!=='production') return fetch(`https://api.openai.com/v1/${endpoint}`,{method:'POST',headers:{Authorization:`Bearer ${serviceValue('OPENAI_API_KEY')}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const rate=configuredRate(body.model);
   const sol=body.model==='gpt-6.1-sol';
@@ -141,7 +141,7 @@ export async function paidOpenAI(endpoint:'responses'|'embeddings',body:any,sign
   if(!serviceValue('OPENAI_API_KEY')) throw new Error('请先配置 OpenAI API Key');
   const key=serviceValue('OPENAI_API_KEY');
   const solReserved=sol?await countedSolReservation(body,solWire!,key,signal):undefined;
-  const maxOutput=endpoint==='embeddings'?0:Number(body.max_output_tokens);
+  const maxOutput=endpoint==='embeddings'?0:Number(endpoint==='chat/completions'?body.max_completion_tokens:body.max_output_tokens);
   if(!Number.isFinite(maxOutput) || maxOutput<0 || maxOutput>128000) throw new Error('回答长度上限无效');
   // Reserve against a conservative estimate of this request, not the model's
   // entire context window. Successful calls are settled with provider usage;
@@ -163,7 +163,8 @@ export async function paidOpenAI(endpoint:'responses'|'embeddings',body:any,sign
     // An unverified model must not be settled at the requested mini rate.
     // Preserve its reservation for reconciliation; the answer layer rejects it.
     if(body.model==='gpt-5.4-mini'&&!isGpt54MiniProviderModel(p.model))return response;
-    const input=Number(p.usage.input_tokens ?? p.usage.prompt_tokens),output=Number(p.usage.output_tokens ?? 0);
+    if(endpoint==='chat/completions'&&![p.usage.prompt_tokens,p.usage.completion_tokens].every(n=>Number.isSafeInteger(n)&&n>=0))return response;
+    const input=Number(p.usage.input_tokens ?? p.usage.prompt_tokens),output=Number(endpoint==='chat/completions'?p.usage.completion_tokens:p.usage.output_tokens ?? 0);
     if(Number.isFinite(input)&&input>=0&&Number.isFinite(output)&&output>=0){
       let charged=(input*rate.input+output*rate.output)/1e6+toolMax;
       if(sol){
