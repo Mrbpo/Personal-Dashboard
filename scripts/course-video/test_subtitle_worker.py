@@ -39,6 +39,7 @@ class SubtitleWorkerTests(unittest.TestCase):
             self.assertEqual(worker.read_json(next((root/'history').iterdir())), old)
 
     def test_punctuation_and_final_repetition_require_review(self):
+        self.assertEqual(worker.caption_review([{'en':'∑','startMs':0}]), [])
         cues = [{'en': en, 'startMs': i * 1000} for i, en in enumerate(['.', 'Hello', 'hello', 'Hello'])]
         self.assertEqual([(r['index'], r['reason']) for r in worker.caption_review(cues)],
                          [(0,'punctuation_only'), (1,'repeated_caption')])

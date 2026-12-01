@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import uuid
+import unicodedata
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -695,6 +696,19 @@ def translate_source(job, work, profile, entry, seconds, published, deadline, pr
 
 
 def publish_bundle(candidate, published, video_sha, replace_hash=None):
+    if not SHA.fullmatch(video_sha):
+        raise ValueError('GENERATED_BUNDLE_MISMATCH')
+    if os.name != 'posix':
+        return publish_locked(candidate, published, video_sha, replace_hash)
+    import fcntl
+    locks = published / '.publish-locks'
+    locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (locks / video_sha).open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return publish_locked(candidate, published, video_sha, replace_hash)
+
+
+def publish_locked(candidate, published, video_sha, replace_hash):
     bundle = read_json(candidate)
     if bundle.get('videoSha256') != video_sha or not bundle.get('cues'):
         raise ValueError('GENERATED_BUNDLE_MISMATCH')
@@ -752,7 +766,7 @@ def caption_review(cues):
     run = 0
     for i, cue in enumerate(cues):
         text = ' '.join(cue['en'].casefold().split())
-        if not any(ch.isalnum() for ch in text):
+        if all(ch.isspace() or unicodedata.category(ch).startswith('P') for ch in text):
             issues.append({'reason': 'punctuation_only', 'index': i, 'startMs': cue['startMs']})
         run = run + 1 if text == previous else 1
         if run == 3:
