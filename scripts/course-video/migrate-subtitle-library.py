@@ -58,6 +58,7 @@ def empty_asr_proof(state, sha, duration):
 
 
 def reconcile_quiet(control, state, receipts):
+    speech = {}
     jobs = w.read_json(control/'subtitle-queue.json')['jobs']
     for job in jobs:
         sha = job['videoSha256']
@@ -66,10 +67,25 @@ def reconcile_quiet(control, state, receipts):
         path = receipts/f'{sha}-0.json'
         record = w.read_json(path, {})
         channels = record.get('channels', [])
-        if (record.get('outcome') != 'no_voice_detected' or record.get('videoSha256') != sha
+        if (record.get('outcome') not in ('no_voice_detected','speech_candidate') or record.get('videoSha256') != sha
                 or record.get('method') != 'native-channel-silero-v1' or record.get('startMs') != 0
                 or record.get('sampleRate') != 16000 or abs(record['samplesPerChannel']/16-record['endMs']) > 1000
-                or not channels or any(c['speechWindows'] or not 0 <= c['peak'] <= .016 for c in channels)):
+                or not channels):
+            continue
+        review_path = receipts.parent/'islands'/path.name
+        review = w.read_json(review_path, {})
+        checked = (review.get('receiptSha256') == w.digest(path) and review.get('videoSha256') == sha
+                   and review.get('method') == 'native-channel-local-asr-v1')
+        if checked and review.get('outcome') == 'speech_supported':
+            matches = [i for i in review['channels'] if type(i) is int and 0 <= i < len(channels) and channels[i]['peak']>0]
+            if matches:
+                channel = max(matches,key=lambda i: channels[i]['peak'])
+                speech[sha] = {'index':channel,'gain':max(1,min(100,.9/channels[channel]['peak'])),
+                               'proofSha256':w.digest(review_path)}
+            continue
+        if any(not 0 <= c['peak'] <= .016 for c in channels):
+            continue
+        if any(c['speechWindows'] for c in channels) and not (checked and review.get('outcome') == 'noise_supported'):
             continue
         proof = empty_asr_proof(state, sha, record['endMs'])
         if not proof:
@@ -82,7 +98,10 @@ def reconcile_quiet(control, state, receipts):
             current.update(state='no_speech', reasonCode='SUBTITLE_SOURCE_NEAR_SILENT', updatedAt=w.stamp(),
                            quietVerification={**proof, 'method': record['method'], 'receiptSha256': w.digest(path),
                                               'receipt': str(path), 'previousReason': 'NO_SPEECH_DETECTED'})
+            if checked:
+                current['quietVerification']['islandReviewSha256'] = w.digest(review_path)
             w.atomic(control/'subtitle-queue.json', queue, 1000)
+    return speech
 
 
 def migrate(row, queue, control, published, state):
@@ -95,11 +114,17 @@ def migrate(row, queue, control, published, state):
             and history.is_file() and w.digest(history) == row['publishedHash']):
         row['state'] = 'completed'
         return
-    if job.get('state') != 'completed' or not path.is_file() or w.digest(path) != row['publishedHash']:
+    native = row.get('nativeChannel')
+    if native and (job.get('state') != 'failed' or job.get('reasonCode') != 'NO_SPEECH_DETECTED'):
+        raise ValueError('SOURCE_JOB_CHANGED')
+    if not native and (job.get('state') != 'completed' or not path.is_file() or w.digest(path) != row['publishedHash']):
         raise ValueError('PUBLISHED_SOURCE_REVIEW')
     # Retain the original queue and ledger. Reuse verified v2 chunks on bounded retries.
     selected = {key: job[key] for key in ('videoSha256','courseId','entryId')}
-    selected['replacePublishedHash'] = row['publishedHash']
+    if native:
+        selected['nativeChannel'] = native
+    else:
+        selected['replacePublishedHash'] = row['publishedHash']
     def checkpoint(**progress):
         check_foreground(control)
         row['stage'] = progress.get('stage')
@@ -108,8 +133,15 @@ def migrate(row, queue, control, published, state):
     w.process_job(selected, private_state, published, time.monotonic()+1750, checkpoint)
     current = w.read_json(path, {})
     if (prompt(current) != 'subtitle-zh-v2' or not current.get('cues') or not all(c.get('zh') for c in current['cues'])
-            or not history.is_file() or w.digest(history) != row['publishedHash']):
+            or (not native and (not history.is_file() or w.digest(history) != row['publishedHash']))):
         raise ValueError('MIGRATION_PUBLICATION_UNVERIFIED')
+    if native:
+        with w.queue_lock(control):
+            primary = w.read_json(control/'subtitle-queue.json')
+            current_job = next(j for j in primary['jobs'] if j['videoSha256'] == sha)
+            if current_job.get('state') == 'failed' and current_job.get('reasonCode') == 'NO_SPEECH_DETECTED':
+                current_job.update(state='completed',reasonCode='SUBTITLES_COMPLETED',updatedAt=w.stamp(),nativeRecovery=native)
+                w.atomic(control/'subtitle-queue.json',primary,1000)
     row['state'] = 'completed'
 
 
@@ -136,12 +168,15 @@ def main():
             return
         if w.timing_profile() != w.WORD_TIMING_PROFILE:
             raise ValueError('WORD_TIMING_PROFILE_REQUIRED')
-        reconcile_quiet(control, state, Path('/srv/study-subtitle-quality-315/receipts'))
+        supported = reconcile_quiet(control, state, Path('/srv/study-subtitle-quality-315/receipts'))
+        repairs = campaign.setdefault('channelRepairs', {})
+        for sha, selection in supported.items():
+            repairs.setdefault(sha, {'sha':sha,'nativeChannel':selection,'state':'waiting','publishedHash':''})
         try:
             queue = check_foreground(control)
         except w.ResourceBound:
             return
-        for row in campaign['tracks']:
+        for row in [*repairs.values(), *campaign['tracks']]:
             if row['state'] != 'waiting':
                 continue
             if row.get('retryAt') and datetime.fromisoformat(row['retryAt']) > datetime.now(timezone.utc):

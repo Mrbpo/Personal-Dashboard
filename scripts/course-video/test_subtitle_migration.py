@@ -2,6 +2,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +12,37 @@ spec.loader.exec_module(migration)
 
 
 class MigrationTests(unittest.TestCase):
+    def test_native_checks_never_turn_a_short_uncertain_sound_into_silence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipts = root/'receipts'
+            receipts.mkdir()
+            sha = '1f2e2bd8'+'1'*56
+            queue = root/'subtitle-queue.json'
+            queue.write_text(json.dumps({'jobs':[{'videoSha256':sha,'state':'failed','reasonCode':'NO_SPEECH_DETECTED'}]}))
+            receipt = receipts/(sha+'-0.json')
+            data = {'outcome':'speech_candidate','videoSha256':sha,'method':'native-channel-silero-v1',
+                    'startMs':0,'sampleRate':16000,'endMs':1000,'samplesPerChannel':16000,
+                    'channels':[{'peak':.01,'speechWindows':1}]}
+            receipt.write_text(json.dumps(data))
+            self.assertEqual(migration.reconcile_quiet(root,root,receipts), {})
+            self.assertEqual(json.loads(queue.read_text())['jobs'][0]['state'], 'failed')
+            islands = root/'islands'
+            islands.mkdir()
+            reviewed = {'receiptSha256':migration.w.digest(receipt),'videoSha256':sha,
+                        'method':'native-channel-local-asr-v1','outcome':'speech_supported','channels':[0]}
+            (islands/receipt.name).write_text(json.dumps(reviewed))
+            selected = migration.reconcile_quiet(root,root,receipts)
+            self.assertEqual(selected[sha]['index'],0)
+            self.assertEqual(json.loads(queue.read_text())['jobs'][0]['state'], 'failed')
+            reviewed['outcome'] = 'noise_supported'
+            (islands/receipt.name).write_text(json.dumps(reviewed))
+            with patch.object(migration,'empty_asr_proof',return_value={'emptyChunks':1}), \
+                    patch.object(migration.w,'queue_lock',return_value=nullcontext()), \
+                    patch.object(migration.w.os,'geteuid',return_value=1000,create=True):
+                migration.reconcile_quiet(root,root,receipts)
+            self.assertEqual(json.loads(queue.read_text())['jobs'][0]['state'], 'no_speech')
+
     def test_freeze_only_verified_v1_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

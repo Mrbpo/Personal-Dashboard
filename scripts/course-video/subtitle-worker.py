@@ -517,6 +517,14 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
     progress(stage='audio', modelRevision=model['revision'])
     # Same verified model artifact used by the existing ASR sample; never download a model here.
     work = asr_work_directory(state, job['videoSha256'], model['revision'], profile)
+    selection = job.get('nativeChannel')
+    if selection is not None:
+        channel = selection['index']
+        gain = selection['gain']
+        if (type(channel) is not int or not 0 <= channel < 8 or not isinstance(gain, (int,float))
+                or not 1 <= gain <= 100 or not SHA.fullmatch(str(selection.get('proofSha256','')))):
+            raise ValueError('INVALID_NATIVE_AUDIO_SELECTION')
+        work = work / ('native-' + selection['proofSha256'])
     work.mkdir(parents=True, exist_ok=True, mode=0o700)
     spec = importlib.util.spec_from_file_location('recording_r2', tool / 'r2-archive.py')
     sys.path.insert(0, str(tool))
@@ -539,8 +547,9 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
         url = subprocess.check_output(store.base + ['s3', 'presign', 's3://' + store.bucket + '/' + remote['key'],
                                                     '--expires-in', '3600'], stderr=subprocess.DEVNULL, text=True).strip()
         part = work / 'audio.part.wav'
+        channel_args = [] if selection is None else ['-map','0:a:0','-af',f'pan=mono|c0=c{channel},volume={gain}']
         result = command(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', url, '-t', str(seconds),
-                          '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(part)], deadline, 600)
+                          '-vn', *channel_args, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(part)], deadline, 600)
         del url
         if result.returncode:
             raise ValueError('AUDIO_EXTRACTION_FAILED')
@@ -552,6 +561,8 @@ def process_job(job, state, published, deadline, progress=lambda **_: None):
         if abs(duration_ms - seconds * 1000) > 1000:
             raise ValueError('AUDIO_DURATION_MISMATCH')
         proof = {'videoSha256': job['videoSha256'], 'sha256': digest(audio), 'durationMs': duration_ms}
+        if selection is not None:
+            proof['nativeChannel'] = selection
         atomic(work / 'audio.json', proof)
     duration_ms = proof['durationMs']
     env = {**clean_env(), 'HF_HUB_OFFLINE': '1', 'OMP_NUM_THREADS': '2'}

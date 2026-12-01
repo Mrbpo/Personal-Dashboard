@@ -39,7 +39,7 @@ def main():
     tools = ('archive.py', 'interactive-entrypoint.sh', 'server-run.sh', 'server-catalog.py',
              'control-runner.py', 'subtitle-worker.py', 'export-player-catalog.py',
              'refresh-playback-credentials.py', 'background-tasks.py', 'migrate-subtitle-library.py',
-             'audit-subtitle-audio.py',
+             'audit-subtitle-audio.py', 'verify-subtitle-islands.py',
              'recording-handouts.py', 'slide_handout.py', 'r2-archive.py')
     asr_tools = ('transcribe.py', 'subtitle_timing.py')
     units = ('course-video-control.service', 'course-video-control.path', 'course-video-daily.service',
