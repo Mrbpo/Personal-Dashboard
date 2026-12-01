@@ -82,7 +82,8 @@ if(perCue){
      c.charged!==undefined||c.applied||!(c.reservation>0))throw new Error('Unbound isolated translation reservation');
   try{
    const receipt=JSON.parse(await readFile(resolve(root,videoSha+'.response-'+(i+1)+'.json'),'utf8'));
-   if(receipt?.error?.code!=='server_is_overloaded'||receipt.usage)throw new Error('Saved response requires reconciliation');
+   const serverFailure=c.serverStatus!==undefined&&Number.isInteger(c.serverStatus)&&c.serverStatus>=500&&c.serverStatus<=599;
+   if((!serverFailure&&receipt?.error?.code!=='server_is_overloaded')||receipt?.usage)throw new Error('Saved response requires reconciliation');
   }catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}
   pending.set(index,(pending.get(index)??0)+1);heldOrdinals.push(i+1);
  }
@@ -134,7 +135,10 @@ for(const start of starts){
  }
  await atomic(responseFile,payload);
  if(!response.ok){
-  if(perCue&&response.status>=500&&payload?.error?.code==='server_is_overloaded'&&!payload.usage)throw new Error('SUBTITLE_TRANSPORT_WAIT');
+  if(perCue&&response.status>=500&&!payload?.usage){
+   call.serverStatus=response.status;await atomic(ledgerPath,ledger);
+   throw new Error('SUBTITLE_TRANSPORT_WAIT');
+  }
   if(response.status<500){call.state='rejected';call.charged=0;await atomic(ledgerPath,ledger);}
   throw new Error('Translation provider rejected request; saved response, no retry');
  }

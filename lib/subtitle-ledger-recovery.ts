@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 
 export const subtitleDigest=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex');
 const sha=/^[a-f0-9]{64}$/;
-export type SubtitleCall = {state:'pending'|'settled'|'rejected';reservation:number;charged?:number;responseFile:string;applied?:boolean;retryAt?:string;replacementReview?:ReplacementReview;cueIndex?:number;route?:'chat/completions';invalidTranslation?:true};
+export type SubtitleCall = {state:'pending'|'settled'|'rejected';reservation:number;charged?:number;responseFile:string;applied?:boolean;retryAt?:string;replacementReview?:ReplacementReview;cueIndex?:number;route?:'chat/completions';invalidTranslation?:true;serverStatus?:number};
 type ReplacementReview = {schemaVersion:1;videoSha256:string;sourceHash:string;ordinal:number;originalCallSha256:string;
   originalLedgerSha256:string;originalReceiptSha256:string|null;reason:'no_saved_response'|'provider_overloaded'|'truncated_output';
   reportedUsage:{input:number;output:number}|null;firstMissing:number;batchSize:number;operator:string;reviewedAt:string};
