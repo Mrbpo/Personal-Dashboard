@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from detect_silence import FILTERS, measurements
+
 SHA = re.compile(r'^[a-f0-9]{64}$')
 ENTRY = re.compile(r'^[01]_[A-Za-z0-9]+$')
 WORD_TIMING_PROFILE = 'word-pause-v2'
@@ -215,34 +217,13 @@ class VerifiedQuietAudio(Exception):
 
 
 def quiet_audio_measurements(log, channels, rate, duration_ms):
-    """Inspect native channels separately; a mono downmix could cancel a lecturer's voice."""
-    levels = {}
-    for label, field in [('raw', 'Peak'), ('occupancy', 'RMS')]:
-        pattern = rf'\[astats@{label} @ [^\]]+\] {field} level dB:\s*(-inf|-?\d+(?:\.\d+)?)\s*$'
-        values = [float(x) for x in re.findall(pattern, log, re.M)]
-        if len(values) != channels:
-            return None
-        levels[label] = values
-    samples = re.findall(r'\[astats@raw @ [^\]]+\] Number of samples:\s*(\d+)\s*$', log, re.M)
-    if len(samples) != 1 or not rate or abs(int(samples[0]) * 1000 / rate - duration_ms) > 1000 or not int(samples[0]):
-        return None
-    # RMS of a binary nonzero mask gives the nonzero fraction as 10^(dB/10).
-    fractions = [10 ** (db / 10) for db in levels['occupancy']]
-    if all(db == -math.inf for db in levels['raw']) and not any(fractions):
-        reason = 'SUBTITLE_SOURCE_SILENT'
-    elif max(levels['raw']) <= -55 and max(fractions) <= 0.001 and max(fractions) * int(samples[0]) / rate <= 2.0:
-        reason = 'SUBTITLE_SOURCE_NEAR_SILENT'
-    else:
-        return None
-    return {'reasonCode': reason, 'channels': channels, 'sampleRate': rate, 'samplesPerChannel': int(samples[0]),
-            'peakDbfs': [None if db == -math.inf else db for db in levels['raw']], 'nonzeroFractions': fractions}
+    data = measurements(log, channels, rate, duration_ms)
+    return data if data and data['reasonCode'] != 'AUDIO_PRESENT' else None
 
 
 def measure_quiet_track(input_name, channels, rate, duration_ms, deadline):
-    filters = ('astats@raw=measure_perchannel=Peak_level:measure_overall=Number_of_samples,'
-               r'aeval=exprs=not(eq(val(ch)\,0)):c=same,astats@occupancy=measure_perchannel=RMS_level:measure_overall=none')
     scan = command(['ffmpeg', '-hide_banner', '-nostdin', '-nostats', '-xerror', '-i', input_name, '-map', '0:a:0',
-                    '-af', filters, '-f', 'null', '-'], deadline, 360)
+                    '-af', FILTERS, '-f', 'null', '-'], deadline, 360)
     if scan.returncode:
         return None
     return quiet_audio_measurements(scan.stderr.decode('utf-8', 'replace'), channels, rate, duration_ms)
