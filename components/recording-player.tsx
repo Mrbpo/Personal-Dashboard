@@ -8,6 +8,7 @@ import type {Recording, RecordingCatalog} from '@/lib/recording-catalog';
 import type {SubtitleGeneration} from '@/lib/recording-subtitle-request';
 import {attachSecondaryLayout,defaultSecondaryLayout,secondaryLayout,type SecondaryLayout} from '@/lib/recording-secondary-layout';
 import {RecordingStudyGuide} from '@/components/recording-study-guide';
+import {attachRecordingGain,canAmplifyRecording} from '@/lib/recording-playback-gain';
 import './recording-player-layout.css';
 
 type Playback = {time:number; rate:number; playing:boolean};
@@ -45,6 +46,7 @@ export function RecordingPlayer() {
   const [reload,setReload]=useState(0);
   const [rate,setRate]=useState(1);
   const [mediaError,setMediaError]=useState(false);
+  const [gainUnavailable,setGainUnavailable]=useState(false);
   const [subtitleMode,setSubtitleMode]=useState<SubtitleMode>('bilingual');
   const [subtitleMetadata,setSubtitleMetadata]=useState<{viewId:string;info:SubtitleInfo|null;status:'loading'|'ready'|'error'}|null>(null);
   const [subtitleError,setSubtitleError]=useState(false);
@@ -124,22 +126,29 @@ export function RecordingPlayer() {
     if(!mediaUrl || !container.current)return;
     let disposed=false;
     let instance:Artplayer|undefined;
+    const probe=new AbortController();
+    let detachGain:(()=>void)|undefined;
     const desired={...(pending.current??playback.current)};
     pending.current=null;
     async function mount() {
       try {
-        const {default:Artplayer}=await import('artplayer');
+        const [{default:Artplayer},canAmplify]=await Promise.all([
+          import('artplayer'),canAmplifyRecording(mediaUrl,probe.signal)
+        ]);
         if(disposed || !container.current)return;
+        setGainUnavailable(!canAmplify);
         // A failed/expired URL is retried only by the visible reload button.
         Artplayer.RECONNECT_TIME_MAX=0;
         Artplayer.LOG_VERSION=false;
         instance=new Artplayer({container:container.current,url:mediaUrl,lang:'zh-cn',
           autoplay:false,autoPlayback:false,autoMini:false,setting:true,playbackRate:true,
           fullscreen:true,fullscreenWeb:true,pip:false,hotkey:true,playsInline:true,
-          miniProgressBar:true,mutex:true,screenshot:false,moreVideoAttr:{preload:'metadata',disablePictureInPicture:true},
+          miniProgressBar:true,mutex:true,screenshot:false,moreVideoAttr:{preload:'metadata',disablePictureInPicture:true,
+            ...(canAmplify?{crossOrigin:'anonymous'}:{})},
           subtitle:{escape:true,style:{lineHeight:'1.4',fontWeight:'500'}},
           cssVar:{'--art-subtitle-font-size':'clamp(16px, 2.2vw, 25px)','--art-subtitle-gap':'3px'}});
         player.current=instance;
+        if(canAmplify)detachGain=attachRecordingGain(instance.video,instance.template.$player,()=>setGainUnavailable(true));
         instance.template.$player.classList.add('recording-player-root');
         const active=()=>!disposed && player.current===instance;
         instance.subtitle.show=false;
@@ -172,6 +181,8 @@ export function RecordingPlayer() {
     void mount();
     return ()=>{
       disposed=true;
+      probe.abort();
+      detachGain?.();
       if(instance){
         if(player.current===instance)player.current=null;
         if(instance.subtitle.url.startsWith('blob:'))URL.revokeObjectURL(instance.subtitle.url);
@@ -410,6 +421,7 @@ export function RecordingPlayer() {
           <Button type="button" variant="ghost" size="sm" onClick={retryPlayback}><RefreshCw/>重新加载</Button>
         </div>
         <div ref={container} aria-label={`${recording.title}播放器`} className="aspect-video w-full overflow-hidden rounded-md bg-black"/>
+        {gainUnavailable && !mediaError && <p className="mt-2 text-xs text-muted-foreground">增益暂不可用，按原音量播放。</p>}
         {mediaError && <p role="alert" className="mt-3 text-sm text-destructive">无法播放：链接可能已过期、网络暂时不可用，或浏览器不支持原片格式。请点击“重新加载”重试。</p>}
         <div className="mt-3 text-xs leading-5 text-muted-foreground" aria-live="polite">
           {subtitleSubmit.viewId===viewId&&subtitleSubmit.error&&<p role="alert">{subtitleSubmit.error}</p>}
