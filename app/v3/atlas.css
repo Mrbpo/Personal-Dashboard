@@ -60,6 +60,8 @@ html:has(.v3-atlas),body:has(.v3-atlas){background:var(--paper);overflow-x:clip}
 .v3-atlas .section-kicker::after,.v3-atlas .parchment-panel::before{display:none}
 .v3-atlas[data-section=recordings]{--primary:var(--play-ink);--accent:var(--play-ground);--blue-strong:var(--play-hover)}
 .v3-atlas[data-section=sketch]{--primary:var(--draw-ink);--accent:var(--draw-ground);--blue-strong:var(--draw-hover)}
+.v3-atlas[data-section=sketch] :is(div,section,aside)[class*="bg-[#"]{background:var(--sheet);border-color:var(--rule);box-shadow:none}
+.v3-atlas[data-section=sketch] button[aria-pressed=true]{background:var(--draw-ink);color:var(--sheet)}
 .v3-atlas[data-section=mail],.v3-atlas[data-section=piazza]{--primary:var(--post-ink);--accent:var(--post-ground);--blue-strong:var(--post-hover)}
 @media(max-width:820px){
   .v3-mast-inner{min-height:60px;gap:12px}
