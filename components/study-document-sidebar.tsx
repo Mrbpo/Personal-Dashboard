@@ -16,8 +16,8 @@ const courseOf=(document:StudyLibraryDocument)=>document.course_id||'unassigned'
 const folderOf=(document:StudyLibraryDocument)=>document.folder_path||'未归档目录';
 const typesOf=(document:StudyLibraryDocument)=>document.document_types?.length?document.document_types:['unclassified'];
 
-export function StudyDocumentSidebar({documents,selectedIds,disabled,loading,libraryError,onSelectionChange}:{
- documents:StudyLibraryDocument[];selectedIds:string[];disabled:boolean;loading:boolean;libraryError:string;
+export function StudyDocumentSidebar({basePath='',documents,selectedIds,disabled,loading,libraryError,onSelectionChange}:{
+ basePath?:''|'/v3';documents:StudyLibraryDocument[];selectedIds:string[];disabled:boolean;loading:boolean;libraryError:string;
  onSelectionChange:(ids:string[])=>void;
 }){
  const panelId=useId(),[open,setOpen]=useState(false);
@@ -43,7 +43,7 @@ export function StudyDocumentSidebar({documents,selectedIds,disabled,loading,lib
    <span>PDF 资料库 · 已选 {selectedIds.length} 份</span><span aria-hidden="true">{open?'收起 −':'展开 ＋'}</span>
   </button>
   <aside id={panelId} aria-label="PDF 资料筛选" className={`${open?'flex':'hidden'} min-h-0 flex-col p-4 lg:flex lg:h-full`}>
-   <div className="mb-4 flex items-center justify-between gap-2"><div><h2 className="font-semibold">PDF 资料库</h2><p className="mt-1 text-xs text-muted-foreground">已选 {selectedIds.length}/8 · 共 {documents.length} 份</p></div><Button asChild size="sm" variant="outline"><Link href="/library">管理</Link></Button></div>
+   <div className="mb-4 flex items-center justify-between gap-2"><div><h2 className="font-semibold">PDF 资料库</h2><p className="mt-1 text-xs text-muted-foreground">已选 {selectedIds.length}/8 · 共 {documents.length} 份</p></div><Button asChild size="sm" variant="outline"><Link href={basePath+'/library'}>管理</Link></Button></div>
    <div className="space-y-3">
     <label className="block text-xs font-medium">搜索 PDF<input aria-label="搜索 PDF" type="search" className={selectClass} value={query} onChange={event=>setQuery(event.target.value)} placeholder="文件名、课程或目录"/></label>
     <div className="grid grid-cols-2 gap-2">
