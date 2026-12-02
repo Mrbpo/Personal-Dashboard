@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {ArrowRight, ArrowUpRight, BookOpen, Play} from 'lucide-react';
@@ -49,9 +48,6 @@ export default async function V3Home() {
           <Link href="/v3/recordings" className={styles.secondary}><Play size={16} aria-hidden="true"/>课程录像</Link>
         </div>
       </div>
-      <div className={styles.plate}>
-        <Image src="/v3-art/hummingbirds.webp" alt="恩斯特·海克尔绘制的蜂鸟博物学图版" fill preload sizes="(max-width: 700px) 96vw, 55vw" unoptimized/>
-      </div>
     </section>
     <div className={styles.work}>
       <section aria-labelledby="v3-agenda">
@@ -85,6 +81,5 @@ export default async function V3Home() {
           })}</ul>}
       </section>
     </div>
-    <footer className={styles.credit}><a href="https://commons.wikimedia.org/wiki/File:Haeckel_Trochilidae.jpg" target="_blank" rel="noreferrer">首页插图取自海克尔《自然界的艺术形态》第 99 图版，1904 年。</a></footer>
   </main>;
 }

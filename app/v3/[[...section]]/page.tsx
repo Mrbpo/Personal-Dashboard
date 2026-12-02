@@ -76,8 +76,7 @@ export default async function Workspace({params,searchParams}:RouteProps) {
     case 'ai-usage': body=<AiUsagePanel/>;break;
   }
   return <article className="v3-module" data-workspace={section}>
-    {!id&&<header className="v3-module-heading"><h1>{labels[section]}</h1>
-      {section==='library'&&<img src="/v3-art/ammonites.webp" alt="" className="v3-library-plate"/>}</header>}
+    {!id&&<header className="v3-module-heading"><h1>{labels[section]}</h1></header>}
     <div className="v3-module-content">{body}</div>
   </article>;
 }
