@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { serviceValue } from "./service-vault.ts";
 import { verifyCustomOwnerPassword } from './owner-password.ts';
+import { sessionCookie, viewerPrefix } from './module-permissions.ts';
 
 export type Owner = { userId: string; email: string; fullName: string };
 
@@ -22,13 +23,14 @@ function same(a: string, b: string) {
 }
 
 export async function getCurrentOwner(): Promise<Owner | null> {
+  const actual = (await cookies()).get(sessionCookie)?.value;
+  if (actual?.startsWith(viewerPrefix)) return null;
   if (process.env.NODE_ENV !== "production" && process.env.LOCAL_DEV_BYPASS_AUTH !== "false") return localOwner();
   const requestHeaders = await headers();
   const bearer = requestHeaders.get("authorization")?.replace(/^Bearer\s+/i, "");
   const apiToken = serviceValue("MOBILE_API_TOKEN") || process.env.DASHBOARD_API_TOKEN;
   if (bearer && apiToken && same(bearer, apiToken)) return localOwner();
   const expected = sessionValue();
-  const actual = (await cookies()).get("course_radar_session")?.value;
   return expected && actual && same(actual, expected) ? localOwner() : null;
 }
 

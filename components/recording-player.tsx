@@ -34,7 +34,7 @@ function decodeWebVttEntities(text:string) {
   return text.replace(/&(amp|lt|gt);/g,entity=>entity==='&amp;'?'&':entity==='&lt;'?'<':'>');
 }
 
-export function RecordingPlayer() {
+export function RecordingPlayer({canManage=true}:{canManage?:boolean}={}) {
   const [catalog,setCatalog]=useState<RecordingCatalog>({courses:[],recordings:[],unavailableEntries:0});
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -389,7 +389,7 @@ export function RecordingPlayer() {
             <option value="zh" disabled={!subtitleInfo?.modes.includes('zh')}>中文</option>
             <option value="off">关闭</option>
           </select></label>
-          {subtitleState?.status==='ready'&&!subtitleComplete&&generation?.state!=='no_speech'&&<Button type="button" variant="outline" size="sm"
+          {canManage&&subtitleState?.status==='ready'&&!subtitleComplete&&generation?.state!=='no_speech'&&<Button type="button" variant="outline" size="sm"
             disabled={!generation?.canRequest||subtitleSubmit.viewId===viewId&&subtitleSubmit.busy} onClick={()=>void generateSubtitles()}
             title={generation?.state==='queued'&&generation.canRequest?'已在自动队列，点击优先处理这段录像':undefined}>
             {subtitleSubmit.viewId===viewId&&subtitleSubmit.busy?'正在提交…':generation?.state==='running'?'字幕生成中…':generation?.state==='queued'&&generation.requested?'字幕已排队':generation?.state==='deferred'?(generation.canRequest?'重新尝试生成':'字幕等待资源／额度'):generation?.state==='failed'?'字幕待检查':!generation?.configured?'字幕后台未启用':subtitleInfo?.available?'补全字幕':'生成字幕'}

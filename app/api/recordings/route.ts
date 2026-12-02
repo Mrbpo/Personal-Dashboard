@@ -1,12 +1,13 @@
-import {apiOwner,apiError} from '@/lib/api-guard';
-import {assertRecordingOwner,readRecordingManifest,buildRecordingCatalog} from '@/lib/recording-catalog';
+import {apiError} from '@/lib/api-guard';
+import {recordingAccess} from '@/lib/recording-access';
+import {readRecordingManifest,buildRecordingCatalog} from '@/lib/recording-catalog';
 import {recordingTargetConfig} from '@/lib/recording-storage';
 import {listCourseSettings} from '@/lib/repository';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
  try{
-  assertRecordingOwner(await apiOwner(request));
+  await recordingAccess(new URL(request.url).pathname,request.method);
   const config=recordingTargetConfig();
   const [manifest,courses]=await Promise.all([readRecordingManifest(),listCourseSettings().catch(()=>[])]);
   const names=new Map(courses.map(c=>[c.id,[c.code,c.name].filter(Boolean).join(' · ')]));

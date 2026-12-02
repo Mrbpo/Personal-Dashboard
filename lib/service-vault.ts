@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { serviceFields } from './service-fields.ts';
@@ -19,6 +19,11 @@ export function seal(value: unknown) {
   const cipher = createCipheriv('aes-256-gcm', key(), iv);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
   return [iv, cipher.getAuthTag(), encrypted].map(v => v.toString('base64url')).join('.');
+}
+// A site-private index lets a password-only login locate one salted verifier.
+// Keep it independent of owner password and session-secret rotation.
+export function viewerPasswordLookup(password: string) {
+  return createHmac('sha256',key()).update('recording-account-lookup\0').update(password).digest('hex');
 }
 export function unseal<T>(value: string): T {
   const [iv, tag, data] = value.split('.').map(v => Buffer.from(v, 'base64url'));

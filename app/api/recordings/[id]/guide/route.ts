@@ -1,5 +1,6 @@
-import {apiOwner,apiError} from '@/lib/api-guard';
-import {assertRecordingOwner,readRecordingManifest,buildRecordingCatalog} from '@/lib/recording-catalog';
+import {apiError} from '@/lib/api-guard';
+import {recordingAccess} from '@/lib/recording-access';
+import {readRecordingManifest,buildRecordingCatalog} from '@/lib/recording-catalog';
 import {recordingTargetConfig} from '@/lib/recording-storage';
 import {guideFiles,readGuideManifest,readGuideAsset,type GuideFormat} from '@/lib/recording-guide';
 export const runtime='nodejs';
@@ -8,7 +9,7 @@ const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nos
 
 export async function GET(request:Request,{params}:{params:Promise<{id:string}>}){
  try{
-  assertRecordingOwner(await apiOwner(request));
+  await recordingAccess(new URL(request.url).pathname,request.method);
   const {id}=await params;
   if(!/^[a-f0-9]{64}$/.test(id))return Response.json({error:'录像不存在'},{status:404,headers});
   const {objects}=buildRecordingCatalog(await readRecordingManifest(),recordingTargetConfig()),object=objects.get(id);

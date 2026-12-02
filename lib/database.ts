@@ -5,6 +5,9 @@ import { dirname, resolve } from "node:path";
 type RowObject = Record<string, unknown>;
 
 const schema = [
+  `CREATE TABLE IF NOT EXISTS access_accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, role TEXT NOT NULL CHECK(role='recording_viewer'), password_lookup TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS access_sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS access_sessions_by_account ON access_sessions(account_id)`,
   `CREATE TABLE IF NOT EXISTS tutor_study_requests (owner_id TEXT NOT NULL, request_id TEXT NOT NULL, thread_id TEXT NOT NULL, payload_hash TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(owner_id,request_id))`,
   `CREATE TABLE IF NOT EXISTS tutor_study_sessions (thread_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, query_mode TEXT NOT NULL, document_ids_json TEXT NOT NULL DEFAULT '[]', revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS tutor_study_scope_versions (thread_id TEXT NOT NULL, revision INTEGER NOT NULL, query_mode TEXT NOT NULL, document_ids_json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(thread_id,revision))`,

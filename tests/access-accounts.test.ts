@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {addViewer,listAccounts,removeViewer,startViewerSession,sessionAccount,endViewerSession} from '../lib/access-accounts.ts';
+import {database} from '../lib/database.ts';
+
+test('password-only accounts have distinct revocable server-side sessions',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'viewer-accounts-'));
+  process.env.DATABASE_URL=':memory:';process.env.SERVICE_VAULT_DIR=dir;
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const password=randomUUID();
+  await addViewer('test viewer',password);
+  await assert.rejects(addViewer('another viewer',password));
+  assert.equal(await startViewerSession('wrong'),null);
+  const first=await startViewerSession(password),second=await startViewerSession(password);
+  assert.ok(first && second);assert.notEqual(first,second);
+  const [account]=await listAccounts();
+  assert.deepEqual(await sessionAccount(first),account);
+  await endViewerSession(first);
+  assert.equal(await sessionAccount(first),null);
+  assert.deepEqual(await sessionAccount(second),account);
+  await database.prepare('UPDATE access_sessions SET expires_at=0').run();
+  assert.equal(await sessionAccount(second),null);
+  const third=await startViewerSession(password);assert.ok(third);
+  await removeViewer(account.id);
+  assert.equal(await sessionAccount(third),null);
+  assert.equal(await startViewerSession(password),null);
+});
