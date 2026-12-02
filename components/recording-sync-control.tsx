@@ -49,7 +49,7 @@ export function RecordingSyncBanner() {
   </section>;
 }
 
-export function RecordingSyncControl() {
+export function RecordingSyncControl({settingsHref='/settings'}:{settingsHref?:'/settings'|'/v3/settings'}={}) {
   const [status,setStatus]=useState<RecordingControlStatus|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -114,7 +114,7 @@ export function RecordingSyncControl() {
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="刷新录像同步状态" disabled={busy || polling} onClick={()=>void refreshStatus()}><RefreshCw className={busy?'animate-spin':''}/></Button>
         <Button type="button" variant="outline" size="sm" disabled={busy || !status?.configured || working || status?.authorizationActive} onClick={()=>void start('sync')}>检查新录像</Button>
-        {canvasAccessRequired && <Button asChild variant="outline" size="sm"><Link href="/settings">检查 Canvas 连接</Link></Button>}
+        {canvasAccessRequired && <Button asChild variant="outline" size="sm"><Link href={settingsHref}>检查 Canvas 连接</Link></Button>}
         <Button type="button" variant="outline" size="sm" disabled={busy || !status?.configured || working || status?.authorizationActive || canvasAccessRequired} onClick={()=>void start('reauthorize')}>重新授权</Button>
       </div>
     </div>

@@ -1,0 +1,89 @@
+/* Hallmark: editorial / natural-history folio / cyanotype facing the sign-in form. */
+/* Critique: only the archive credit sits with the image; password entry carries the other leaf. */
+.sheet {
+  --login-paper: var(--paper);
+  --login-ink: var(--ink);
+  --login-blue: var(--blue);
+  --login-hover: var(--blue-strong);
+  --login-muted: var(--sub);
+  --login-rule: var(--rule);
+  --login-alert: var(--red);
+  --login-serif: var(--display);
+  --login-sans: var(--body);
+  min-height: 100svh;
+  background: var(--login-paper);
+  color: var(--login-ink);
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 4.75rem);
+  font-family: var(--login-sans);
+}
+.spread {
+  width: min(100%, 89rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  border-block: 1px solid var(--login-ink);
+}
+.plate {
+  min-width: 0;
+  margin: 0;
+  padding-block: 1.25rem 1rem;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: .7rem;
+}
+.image {
+  width: 100%;
+  height: clamp(26rem, 65svh, 41rem);
+  display: block;
+  object-fit: cover;
+  object-position: 50% 48%;
+}
+.credit {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .2rem .8rem;
+  font-size: .81rem;
+  color: var(--login-muted);
+}
+.credit cite { font: italic 1.02rem var(--login-serif); color: var(--login-ink); }
+.leaf {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 1.25rem 0 1.25rem clamp(2rem, 6vw, 7rem);
+}
+.imprint { font: 500 clamp(1.65rem, 2.8vw, 2.5rem)/1.1 var(--login-serif); }
+.entry { align-self: center; padding-block: 3rem; max-width: 28rem; }
+.entry h1 {
+  margin: 0 0 clamp(1.8rem, 4vw, 3.5rem);
+  color: var(--login-ink);
+  font: 550 clamp(2.5rem, 4.6vw, 5rem)/1.15 var(--login-serif);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.form label { display: block; margin-bottom: .55rem; color: var(--login-ink); font-size: .98rem; font-weight: 600; }
+.field { display: flex; border: 1px solid var(--login-rule); background: var(--login-paper); }
+.field:focus-within { outline: 2px solid var(--login-blue); outline-offset: 2px; }
+.field input { min-width: 0; flex: 1; min-height: 3.2rem; padding: .7rem 1rem; font: inherit; background: transparent; color: var(--login-ink); border: 0; outline: none; }
+.reveal { display: grid; place-content: center; min-width: 3.2rem; min-height: 3.2rem; color: var(--login-muted); cursor: pointer; }
+.submit {
+  width: 100%; min-height: 3.2rem; margin-top: 1.25rem; padding: .7rem 1rem; color: var(--login-paper);
+  background: var(--login-blue); font: 600 1rem var(--login-sans); cursor: pointer;
+  transition: background-color .15s ease;
+}
+.submit:hover { background: var(--login-hover); }
+.submit:disabled { cursor: wait; }
+.reveal:focus-visible, .submit:focus-visible { outline: 2px solid var(--login-blue); outline-offset: 3px; }
+.error { color: var(--login-alert); margin: .7rem 0 0; font-size: .875rem; }
+@media(max-width: 720px) {
+  .sheet { display: block; }
+  .spread { width: 100%; grid-template-columns: minmax(0, 1fr); }
+  .leaf { grid-row: 1; padding: 1.1rem 0; }
+  .entry { width: 100%; max-width: none; padding: 2.7rem 0 1rem; }
+  .entry h1 { margin-bottom: 1.45rem; }
+  .plate { border-top: 1px solid var(--login-rule); padding-top: .8rem; }
+  .image { height: clamp(11rem, 35svh, 22rem); }
+}
+@media(prefers-reduced-motion: reduce) { .submit { transition: none; } }

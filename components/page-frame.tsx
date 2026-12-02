@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {siteName} from '@/lib/site-brand';
 import { ArrowLeft, RefreshCw, Settings } from "lucide-react";
 
 export function PageFrame({ eyebrow, title, description, children, ornament = false }: {
@@ -13,7 +14,7 @@ export function PageFrame({ eyebrow, title, description, children, ornament = fa
       <header className="top-beam text-[#eee7d7]">
         <div className="mx-auto flex h-16 max-w-[1480px] items-center justify-between px-4 md:px-7">
           <Link href="/" className="flex items-center gap-2 text-sm font-medium text-[#cfc6b4] hover:text-white">
-            <ArrowLeft className="size-4" /> 总 Dashboard
+            <ArrowLeft className="size-4" /> {siteName}
           </Link>
           <nav className="flex items-center gap-2">
             <Link href="/changes" className="border border-transparent p-2 text-[#cfc6b4] hover:border-[#9f8d68] hover:text-white" aria-label="最近变更"><RefreshCw className="size-4" /></Link>
