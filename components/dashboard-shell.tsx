@@ -1,5 +1,6 @@
 "use client";
 
+import { siteName } from '@/lib/site-brand';
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -200,7 +201,7 @@ export function DashboardShell({ displayName, timezone }: { displayName: string;
   return (
     <SidebarProvider>
       <Sidebar className="border-r-0 bg-[linear-gradient(90deg,rgba(31,47,43,.98),rgba(48,70,61,.90)),url('/assets/vic3-theme/header-pattern.png'),url('/assets/vic3-theme/sidebar-bg.png')] bg-[position:center,right_center,center_top] bg-[size:100%_100%,auto_100%,100%_auto] bg-no-repeat [background-blend-mode:normal,soft-light,normal]" variant="sidebar">
-        <SidebarHeader className="px-3 pb-2 pt-3"><div className="sidebar-brand-plaque"><Landmark className="absolute left-[1.08rem] top-1/2 z-10 size-3.5 -translate-y-1/2 text-[#d8bd7d]" /><div><p className="font-serif font-semibold tracking-wide">Study Cabinet</p><p className="text-[10px] uppercase tracking-[.14em] text-sidebar-foreground/50">Personal observatory</p></div></div></SidebarHeader>
+        <SidebarHeader className="px-3 pb-2 pt-3"><div className="sidebar-brand-plaque"><Landmark className="absolute left-[1.08rem] top-1/2 z-10 size-3.5 -translate-y-1/2 text-[#d8bd7d]" /><div><p className="font-serif font-semibold tracking-wide">{siteName}</p></div></div></SidebarHeader>
         <SidebarContent>
           <SidebarGroup className="py-2"><SidebarGroupLabel>总控台</SidebarGroupLabel><SidebarGroupContent><SidebarMenu>{nav.map((item, index) => {
             const NavigationLink = item.href === "/hermes/" || item.href === "/terminal/" ? "a" : Link;

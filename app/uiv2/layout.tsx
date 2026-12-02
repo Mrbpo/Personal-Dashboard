@@ -1,10 +1,11 @@
+import { siteName } from '@/lib/site-brand';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireOwnerPage } from '@/lib/authz';
 import { ConsoleShell } from '@/components/uiv2/console-shell';
 import styles from '@/components/uiv2/console.module.css';
 
-export const metadata: Metadata = { title: 'Study Console · UI v2' };
+export const metadata: Metadata = { title: `控制台 · ${siteName}` };
 export const dynamic = 'force-dynamic';
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {

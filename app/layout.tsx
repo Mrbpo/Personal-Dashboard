@@ -1,9 +1,11 @@
+import { siteName } from '@/lib/site-brand';
 import type { Metadata } from "next";
 import "./theme.css";
 import { WebMcpTools } from "@/components/webmcp-tools";
 
 export const metadata: Metadata = {
-  title: "Study Cabinet · 个人学习总览",
+  title: siteName,
+  applicationName: siteName,
   description: "私人课程资料、日程、任务与 AI 服务总览。",
   icons: {
     icon: "/favicon.svg",

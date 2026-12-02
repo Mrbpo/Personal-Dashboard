@@ -1,3 +1,4 @@
+import { siteName } from '@/lib/site-brand';
 import type { Metadata } from 'next';
 import { LoginForm } from './login-form';
 import styles from './login.module.css';
@@ -28,7 +29,7 @@ export default async function Login({ searchParams }: {
         <figcaption className={styles.credit}><cite lang="la">Bonnemaisonia asparagoides</cite><span lang="en">Anna Atkins, c. 1853</span></figcaption>
       </figure>
       <div className={styles.leaf}>
-        <span className={styles.imprint} lang="en">Study Cabinet</span>
+        <span className={styles.imprint} lang="zh-CN">{siteName}</span>
         <div className={styles.entry}><h1>登录学习室</h1><LoginForm returnTo={returnPath(returnTo)}/></div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {siteName} from '@/lib/site-brand';
 import {usePathname} from 'next/navigation';
 import {useEffect,useRef} from 'react';
 import {ArrowUpRight, BookOpen, List, Settings2} from 'lucide-react';
@@ -37,7 +38,7 @@ export function AtlasShell({children}:{children:React.ReactNode}) {
   return <div className="v3-atlas" data-section={section || 'overview'}>
     <a className="v3-skip" href="#atlas-content">跳到正文</a>
     <header className="v3-mast"><div className="v3-mast-inner">
-      <Link href="/v3" className="v3-signature" aria-label="Study Cabinet 首页"><BookOpen aria-hidden="true" size={27} strokeWidth={1.6}/>Study Cabinet</Link>
+      <Link href="/v3" className="v3-signature" aria-label={`${siteName}首页`}><BookOpen aria-hidden="true" size={27} strokeWidth={1.6}/>{siteName}</Link>
       <nav aria-label="常用页面" className="v3-primary">{primary.map(([key,label])=><Link key={key} href={href(key)} aria-current={section===key?'page':undefined}>{label}</Link>)}</nav>
       <div className="v3-actions">
         <Link href="/v3/settings" className="v3-settings" aria-label="设置"><Settings2 size={19}/></Link>

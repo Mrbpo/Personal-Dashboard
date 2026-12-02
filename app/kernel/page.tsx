@@ -1,3 +1,4 @@
+import { siteName } from '@/lib/site-brand';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireOwnerPage } from '@/lib/authz';
@@ -5,7 +6,7 @@ import { KernelRecords } from './records';
 import styles from './kernel.module.css';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Kernel · Study Cabinet' };
+export const metadata: Metadata = { title: `课程事实库 · ${siteName}` };
 
 export default async function KernelPage() {
   const { authorized } = await requireOwnerPage('/kernel');
