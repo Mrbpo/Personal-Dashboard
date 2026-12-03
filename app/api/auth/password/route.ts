@@ -1,6 +1,7 @@
 import { requireOwnerApi } from '@/lib/authz';
 import { ownerPasswordError, saveOwnerPassword } from '@/lib/owner-password';
 import { sameOrigin } from '@/lib/service-vault';
+import { passwordAssigned } from '@/lib/access-accounts';
 
 export async function PUT(request: Request) {
   const denied = await requireOwnerApi();
@@ -11,6 +12,7 @@ export async function PUT(request: Request) {
   if (!body || typeof body.password !== 'string') return Response.json({ error: '请输入新密码' }, { status: 400 });
   const error = ownerPasswordError(body.password);
   if (error) return Response.json({ error }, { status: 400 });
+  if (await passwordAssigned(body.password)) return Response.json({error:'密码已被其他账号使用'},{status:409});
   saveOwnerPassword(body.password);
   return Response.json({ ok: true });
 }

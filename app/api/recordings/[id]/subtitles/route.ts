@@ -1,4 +1,5 @@
 import {apiOwner,apiError} from '@/lib/api-guard';
+import {recordingAccess} from '@/lib/recording-access';
 import {assertRecordingOwner,readRecordingManifest,buildRecordingCatalog} from '@/lib/recording-catalog';
 import {recordingTargetConfig} from '@/lib/recording-storage';
 import {readRecordingSubtitles,subtitleMetadata,renderSubtitleVtt,type SubtitleMode} from '@/lib/recording-subtitles';
@@ -7,7 +8,7 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(request:Request,{params}:{params:Promise<{id:string}>}){
  try{
-  assertRecordingOwner(await apiOwner(request));
+  const role=await recordingAccess(new URL(request.url).pathname,request.method);
   const {id}=await params;if(!/^[a-f0-9]{64}$/.test(id))return Response.json({error:'录像不存在'},{status:404});
   const mode=new URL(request.url).searchParams.get('mode');
   if(mode&&!['en','zh','bilingual'].includes(mode))return Response.json({error:'字幕模式无效'},{status:400});
@@ -17,6 +18,7 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
   const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
   if(!mode){
    const metadata=subtitleMetadata(bundle,object.durationSeconds);
+   if(role==='recording_viewer')return Response.json(metadata,{headers});
    return Response.json({...metadata,generation:await subtitleGenerationStatus(object.sha256,metadata.available&&!metadata.partial&&metadata.translated)},{headers});
   }
   if(!bundle)return Response.json({error:'此录像尚未生成字幕'},{status:404,headers});

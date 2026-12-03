@@ -2,6 +2,8 @@ import { siteName } from '@/lib/site-brand';
 import type { Metadata } from "next";
 import "./theme.css";
 import { WebMcpTools } from "@/components/webmcp-tools";
+import { cookies } from 'next/headers';
+import { sessionCookie, viewerPrefix } from '@/lib/module-permissions';
 
 export const metadata: Metadata = {
   title: siteName,
@@ -13,14 +15,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const viewer = (await cookies()).get(sessionCookie)?.value.startsWith(viewerPrefix);
   return (
     <html lang="zh-CN">
-      <body className="antialiased">{children}<WebMcpTools /></body>
+      <body className="antialiased">{children}{!viewer && <WebMcpTools />}</body>
     </html>
   );
 }
