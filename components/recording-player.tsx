@@ -2,7 +2,8 @@
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type Artplayer from 'artplayer';
-import {Play, RefreshCw, Video} from 'lucide-react';
+import {Link2, Play, RefreshCw, Video} from 'lucide-react';
+import {matchesRecordingTitle,parseRecordingLink,recordingLink,selectLinkedRecording} from '@/lib/recording-links';
 import {Button} from '@/components/ui/button';
 import type {Recording, RecordingCatalog} from '@/lib/recording-catalog';
 import type {SubtitleGeneration} from '@/lib/recording-subtitle-request';
@@ -38,6 +39,8 @@ export function RecordingPlayer() {
   const [catalog,setCatalog]=useState<RecordingCatalog>({courses:[],recordings:[],unavailableEntries:0});
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
+  const [linkError,setLinkError]=useState('');
+  const [shareStatus,setShareStatus]=useState('');
   const [refresh,setRefresh]=useState(0);
   const [course,setCourse]=useState('');
   const [query,setQuery]=useState('');
@@ -88,8 +91,18 @@ export function RecordingPlayer() {
         const data=await response.json() as RecordingCatalog;
         if(controller.signal.aborted)return;
         setCatalog(data);
+        const params=new URLSearchParams(window.location.search);
+        const hasTarget=params.has('id')||params.has('view')||params.has('t');
+        const target=parseRecordingLink(params.get('id'),params.get('view'),params.get('t'));
+        const linked=target&&selectLinkedRecording(data,target);
+        setLinkError(hasTarget&&!linked?'链接中的录像、视角或时间无效。可以从左侧选择录像。':'');
         setSelection(previous=>{
           if(previous && data.recordings.some(item=>item.id===previous.recordingId && item.views.some(view=>view.id===previous.viewId))) return previous;
+          if (hasTarget) {
+            playback.current={...initialPlayback(),time:linked&&target?target.time:0};
+            pending.current=null;
+            return linked || null;
+          }
           const first=data.recordings.find(item=>item.views.length);
           playback.current=initialPlayback(); pending.current=null;
           return first ? {recordingId:first.id,viewId:first.views[0].id} : null;
@@ -106,7 +119,7 @@ export function RecordingPlayer() {
   const view=recording?.views.find(item=>item.id===selection?.viewId);
   const normalized=query.trim().toLocaleLowerCase();
   const visible=catalog.recordings.filter(item=>(!course || item.courseId===course) &&
-    (!normalized || `${item.title} ${catalog.courses.find(candidate=>candidate.id===item.courseId)?.name??''}`.toLocaleLowerCase().includes(normalized)));
+    matchesRecordingTitle(item,catalog.courses.find(candidate=>candidate.id===item.courseId)?.name??'',normalized));
   const currentCourse=catalog.courses.find(item=>item.id===recording?.courseId)?.name;
   const mediaUrl=view?`/api/recordings/${encodeURIComponent(view.id)}/play?reload=${reload}`:'';
   const viewId=view?.id??'';
@@ -329,6 +342,7 @@ export function RecordingPlayer() {
     if(item.id===selection?.recordingId || !item.views.length)return;
     playback.current=initialPlayback(); pending.current=null;
     setSecondaryViewId('');
+    setLinkError(''); setShareStatus('');
     setSelection({recordingId:item.id,viewId:item.views[0].id});
     setRate(1); setMediaError(false); setReload(0);
   }
@@ -336,10 +350,19 @@ export function RecordingPlayer() {
     const element=player.current?.video;
     return element && element.readyState>=1 ? {time:element.currentTime,rate:element.playbackRate,playing:!element.paused && !element.ended} : {...playback.current};
   },[]);
+  async function copyTimeLink() {
+    if (!recording || !view) return;
+    const time=snapshot().time;
+    const path=recordingLink({recordingId:recording.id,viewId:view.id,time});
+    try {
+      await navigator.clipboard.writeText(new URL(path,window.location.origin).href);
+      setShareStatus('已复制当前时间链接。');
+    } catch {setShareStatus('无法复制链接，请检查浏览器的剪贴板权限。');}
+  }
   function changeView(id:string) {
     if(!recording || id===selection?.viewId)return;
     pending.current=snapshot();
-    setMediaError(false); setSelection({recordingId:recording.id,viewId:id});
+    setShareStatus(''); setMediaError(false); setSelection({recordingId:recording.id,viewId:id});
   }
   function retryPlayback() {
     pending.current=snapshot();
@@ -373,6 +396,7 @@ export function RecordingPlayer() {
       {!loading && !error && !visible.length && <p className="py-6 text-sm text-muted-foreground">{catalog.recordings.length?'没有符合筛选条件的录像。':'还没有可播放的归档录像。'}</p>}
     </aside>
     <section aria-label="录像播放器" className="min-w-0 rounded-lg border bg-card p-4 md:p-5">
+      {linkError && <p role="alert" className="mb-3 text-sm text-destructive">{linkError}</p>}
       {recording && view ? <>
         <p className="text-sm text-muted-foreground">{currentCourse??recording.courseId}</p>
         <h2 className="mt-1 break-words text-lg font-medium">{recording.title}</h2>
@@ -407,7 +431,9 @@ export function RecordingPlayer() {
               <Button type="button" variant="ghost" size="sm" onClick={()=>secondaryReset.current?.()}>重置小窗位置</Button>
             </>}
           </>}
+          <Button type="button" variant="ghost" size="sm" onClick={()=>void copyTimeLink()}><Link2/>复制当前时间链接</Button>
           <Button type="button" variant="ghost" size="sm" onClick={retryPlayback}><RefreshCw/>重新加载</Button>
+          <span role="status" className="text-xs text-muted-foreground">{shareStatus}</span>
         </div>
         <div ref={container} aria-label={`${recording.title}播放器`} className="aspect-video w-full overflow-hidden rounded-md bg-black"/>
         {mediaError && <p role="alert" className="mt-3 text-sm text-destructive">无法播放：链接可能已过期、网络暂时不可用，或浏览器不支持原片格式。请点击“重新加载”重试。</p>}

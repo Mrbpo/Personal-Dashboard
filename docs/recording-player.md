@@ -13,6 +13,14 @@
 - Fullscreen/web-fullscreen reserves 80% for video and 20% for subtitles (25/30% selectable). The corner video and controls stay in the video region. Original aspect ratio is retained; long captions wrap and may scroll. Browser-native video-only fullscreen on some mobile systems cannot guarantee this DOM layout.
 - Owner-protected `GET /api/recordings/:viewId/subtitles` reports available languages and partial coverage; `?mode=en|zh|bilingual` returns a verified WebVTT bound to the current original SHA. Missing subtitle assets never trigger a model call during playback.
 
+## Links from other apps and editing titles
+
+Use `/recordings?id=<recordingId>&view=<viewId>&t=763.125` to open a specific view at 12:43.125. Time is in seconds. `view` is optional and defaults to the first playable view. Use the exact view ID when building the link from its WebVTT, so the timestamp refers to the correct recording track. Use **复制当前时间链接** to copy the current view and position. Signed R2 URLs are never used as durable links. When a login is required, the page carries the link through the owner login.
+
+The catalog provides the group `recordingId` as `recordings[].id` and the media/version `viewId` as `recordings[].views[].id`. `GET /api/recordings?q=<search>` matches the current title, source title, previous display titles, and course name. A title edit leaves the media version, recording IDs, subtitles and guides intact. A version-specific link can stop resolving if its media version is no longer in the current index.
+
+To update a title from an external script, call `PATCH /api/recordings/:recordingId/title`. Supply `Authorization: Bearer <RECORDINGS_TITLE_API_TOKEN>` and a JSON body such as `{"title":"Week 4 — Instantaneous velocity"}`. Use a dedicated random token in the web runtime environment. The token only authorizes this mutation. An absent token configuration disables the endpoint. The title and former names are stored in PostgreSQL by recording group ID and survive collector refreshes. Apply the normal kernel migration before enabling title writes.
+
 ## Release configuration (not performed by adding these files)
 
 Create `/srv/study/recordings-readonly.env` on the server using a dedicated R2 **Object Read only** credential for the existing archive bucket. Do not reuse the backup uploader's credential. Keep the file private and out of Git:
