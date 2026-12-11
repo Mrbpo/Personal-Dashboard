@@ -12,7 +12,7 @@ const entrySchema=z.object({courseId:z.string().regex(/^[1-9][0-9]*$/),entryId,p
  durationSeconds:z.number().nonnegative().nullish(),publishedAt:z.number().nonnegative().nullish(),files:z.array(z.unknown())});
 const manifestSchema=z.object({entries:z.record(z.unknown())});
 export type RecordingView={id:string;label:string;mime:string;bytes:number};
-export type Recording={id:string;courseId:string;title:string;durationSeconds:number|null;publishedAt:number|null;views:RecordingView[];guideViewId:string|null};
+export type Recording={id:string;courseId:string;title:string;originalTitle?:string;previousTitles?:string[];durationSeconds:number|null;publishedAt:number|null;views:RecordingView[];guideViewId:string|null};
 export type RecordingCatalog={courses:{id:string;name:string}[];recordings:Recording[];unavailableEntries:number};
 export type RecordingObject={id:string;key:string;etag:string;sha256:string;bytes:number;mime:string;durationSeconds:number|null};
 export type RecordingTarget={bucket:string;endpointHost:string};
